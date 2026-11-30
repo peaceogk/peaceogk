@@ -1,0 +1,65 @@
+# =================================================================
+#  Configuração do perfil  ·  edite aqui e faça commit.
+#  O GitHub Action refaz as imagens sozinho (e atualiza os números
+#  todo dia). Tudo que aparece no perfil fica em inglês.
+# =================================================================
+
+usuario = "peaceogk"     # seu @ no GitHub
+host    = "github"       # aparece como usuario@host
+
+# Cor de destaque (títulos, prompt, cursor, gráficos).
+cor_destaque = "#7fd1c7"   # verde-água da borboleta
+cor_segunda  = "#f47174"   # vermelho dos pontinhos
+
+
+# ---------- Linha que digita no topo (abaixo do "Hi") ----------
+[cabecalho]
+codigo = [
+  'std::cout << "Hello, World!";',
+  'while (alive) { learn(); build(); }',
+  'git commit -m "one step further"',
+]
+
+
+# ---------- Card do terminal ----------
+[card]
+# Frases que o prompt do card "digita" em loop.
+frases = [
+  "C++ developer",
+  "Web development enthusiast",
+  "IT Technician in training",
+]
+
+# Linhas do painel, na ordem: ["Chave", "Valor"].
+# ["", ""] vira um espaço entre blocos. Máx. ~50 caracteres por linha.
+info = [
+  ["Name",            "Kevin Ruan"],
+  ["Role",            "IT Maintenance & Support student"],
+  ["School",          "ITB Moacyr D. S. Veronezi (FIEB)"],
+  ["Focus",           "C++ & web development"],
+  ["Interests",       "websites, robotics, IoT"],
+  ["", ""],
+  ["Stack.Core",      "C++"],
+  ["Stack.Web",       "HTML, CSS, JavaScript"],
+  ["Stack.Scripting", "Python"],
+  ["Project",         "AEROSENSE - IoT home monitoring (TCC)"],
+  ["Award",           "3rd place nationwide - OBR 2023"],
+  ["Speaks",          "PT (native), EN (advanced), ES (interm.)"],
+  ["Location",        "Barueri, SP - Brazil"],
+  ["Contact.GitHub",  "github.com/peaceogk"],
+]
+
+# Cores da arte ASCII (assets/ascii-art.txt + ascii-colors.txt).
+# Para trocar a arte: scripts/ascii_from_image.py
+[arte]
+cor_principal  = "#a6efe4"
+cor_secundaria = "#f47174"
+
+# Números no fim do card (preenchidos pelo GitHub Action).
+[estatisticas]
+mostrar       = true
+repositorios  = "Repositories"
+stars         = "Stars"
+seguidores    = "Followers"
+contribuicoes = "Contributions"
+ultimo_ano    = "in the last year"

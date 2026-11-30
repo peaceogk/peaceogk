@@ -1,16 +1,43 @@
-## Hi there 👋
+<div align="center">
+  <img src="./assets/banner.svg" width="100%" alt="Banner: white silhouette with a butterfly on a dark background" />
+</div>
 
-<!--
-**peaceogk/peaceogk** is a ✨ _special_ ✨ repository because its `README.md` (this file) appears on your GitHub profile.
+<h1 align="center">Hi 👋, I'm Kevin</h1>
+<h3 align="center">C++ Developer · Web Development Enthusiast</h3>
 
-Here are some ideas to get you started:
+<p align="center">
+  <img src="./assets/typing.svg" alt='std::cout &lt;&lt; "Hello, World!";' />
+</p>
 
-- 🔭 I’m currently working on ...
-- 🌱 I’m currently learning ...
-- 👯 I’m looking to collaborate on ...
-- 🤔 I’m looking for help with ...
-- 💬 Ask me about ...
-- 📫 How to reach me: ...
-- 😄 Pronouns: ...
-- ⚡ Fun fact: ...
--->
+<p align="center">
+  IT Maintenance &amp; Support student from Brazil 🇧🇷 who loves writing C++ and building websites.<br/>
+  Learning something new with every commit.
+</p>
+
+<h2 align="center">🦋 About Me</h2>
+
+<div align="center">
+  <img src="./assets/terminal-card.svg" width="100%" alt="peaceogk@github: Kevin Ruan, IT Maintenance &amp; Support student. C++ and web development. Barueri, SP - Brazil." />
+</div>
+
+<h2 align="center">💻 Tech Stack</h2>
+
+<p align="center">
+  <a href="https://skillicons.dev">
+    <img src="https://skillicons.dev/icons?i=cpp,python,html,css,js,arduino,git,github&theme=dark" alt="C++, Python, HTML, CSS, JavaScript, Arduino, Git, GitHub" />
+  </a>
+</p>
+
+<h2 align="center">📊 GitHub Stats</h2>
+
+<p align="center">
+  <img src="./assets/stats.svg" width="78%" alt="Contribution streak stats" />
+</p>
+
+<h2 align="center">📈 Activity Graph</h2>
+
+<p align="center">
+  <img src="./assets/activity.svg" width="100%" alt="Contribution graph for the last 31 days" />
+</p>
+
+<!-- As imagens são geradas por scripts/build.py (GitHub Action diária). Textos e cores: perfil.toml -->
