@@ -1,0 +1,22 @@
+                          ccccb
+                       bcdddddc
+                     bddeeddddb    bccc
+              a    bdeeeedddddcccddedeec
+           b     bcdedeeddddeeeeeeeeeecc
+               bcddeeeeededeedeeeeeeddc
+              cceeeeeddedeedeeeeeeedcdb
+    b        cdeeeeddeeeeddeeeeeeeeddc
+      c    bddeedcdeeeeeeddeeeeeedddcb
+rssssbb    cddecddeeeedeeeeeeedeeeddb
+ssss b ccbcdcccddddeddddddeeddddddcb
+ bs  a  bccdcbbcccdcddcdddcdcccddcb
+ asssss  bbbbbbbcdcddcbcccddddddddc
+rssssssrabbbbbbbbccdddcdddddddcccccb
+asssssttssssbbbbbbbbbcbcccccdccdcdcc
+aa   a   brcbb abbbbbbbcccdcdccccccb
+sb       a   bb  bbbbbbbcccdccccccbb
+ab          b      bbbbbbcccccccccb
+ b   a     baa       bbbbbbcccb  bbbb
+   aaa                   bbbbb      ccb
+  a                   s   bbb        bb
+ a   a

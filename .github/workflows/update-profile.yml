@@ -1,0 +1,47 @@
+name: Atualizar perfil
+
+on:
+  schedule:
+    - cron: "17 9 * * *"   # todo dia, por volta de 06h17 (Brasília)
+  workflow_dispatch:         # botão "Run workflow" na aba Actions
+  push:
+    branches: [main]
+    paths:
+      - perfil.toml
+      - assets/ascii-art.txt
+      - assets/ascii-colors.txt
+      - assets/banner-source.png
+      - scripts/**
+      - .github/workflows/update-profile.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-profile
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Gerar imagens do perfil
+        run: python3 scripts/build.py
+        env:
+          # Token padrão do Actions. Se os números ficarem "—", crie um
+          # token pessoal (read:user) e salve como secret GH_STATS_TOKEN.
+          GITHUB_TOKEN: ${{ secrets.GH_STATS_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Salvar no repositório
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A assets/
+          if git diff --cached --quiet; then
+            echo "Nada mudou."
+          else
+            git commit -m "chore: atualiza imagens do perfil"
+            git push
+          fi
