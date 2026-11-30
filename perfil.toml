@@ -12,7 +12,18 @@ cor_destaque = "#7fd1c7"   # verde-água da borboleta
 cor_segunda  = "#f47174"   # vermelho dos pontinhos
 
 
-# ---------- Linha que digita no topo (abaixo do "Hi") ----------
+# ---------- Saudação do topo (fonte própria) ----------
+# A fonte fica só no seu PC (pasta fonts-local/, fora do git).
+# Para refazer: python3 scripts/build.py  (precisa: pip install fonttools uharfbuzz)
+[saudacao]
+texto    = "Hey there! I’m "
+destaque = "Kevin"                         # parte colorida
+emoji    = "👋"
+fonte    = "fonts-local/Heathergreen.otf"
+recursos_fonte = []                        # ex.: ["ss01"] para letras alternativas
+
+
+# ---------- Linha que digita no topo (abaixo da saudação) ----------
 [cabecalho]
 codigo = [
   'std::cout << "Hello, World!";',

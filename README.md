@@ -1,8 +1,14 @@
 <div align="center">
-  <img src="./assets/banner.svg" width="100%" alt="Banner: white silhouette with a butterfly on a dark background" />
+  <img src="./assets/banner.gif" width="100%" alt="Animated banner: black and white football GIF" />
 </div>
 
-<h1 align="center">Hi 👋, I'm Kevin</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/greeting-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./assets/greeting-light.svg" />
+    <img src="./assets/greeting-dark.svg" height="72" alt="Hey there! I'm Kevin 👋" />
+  </picture>
+</h1>
 <h3 align="center">C++ Developer · Web Development Enthusiast</h3>
 
 <p align="center">

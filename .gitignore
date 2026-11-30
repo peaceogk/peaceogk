@@ -1,2 +1,4 @@
 __pycache__/
 *.pyc
+# fontes que ficam só no seu PC (licença de uso pessoal)
+fonts-local/
