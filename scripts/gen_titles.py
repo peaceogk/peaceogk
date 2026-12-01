@@ -2,6 +2,8 @@
 Títulos com fonte própria (Goodly), em versões para tema escuro e claro:
   assets/subtitle-dark.svg / subtitle-light.svg  -> "C++ Developer · Web Development Enthusiast"
   assets/about-dark.svg    / about-light.svg     -> "ABOUT ME"
+  assets/tech-dark.svg     / tech-light.svg      -> "TECH STACK"
+  assets/stats-dark.svg    / stats-light.svg     -> "GITHUB STATS"
 
 As letras viram desenho vetorial, então o arquivo da fonte não vai para o
 repositório: ele fica em fonts-local/ (fora do git). Sem a fonte, o script
@@ -31,6 +33,10 @@ def generate(cfg: dict) -> None:
         ("subtitle", tt.get("subtitulo", "C++ Developer · Web Development Enthusiast"),
          tt.get("fonte_subtitulo", "fonts-local/goodly-semibold.otf"), 30, 0.01),
         ("about", tt.get("about", "ABOUT ME"),
+         tt.get("fonte_about", "fonts-local/goodly-bold.otf"), 34, 0.12),
+        ("tech", tt.get("tech", "TECH STACK"),
+         tt.get("fonte_about", "fonts-local/goodly-bold.otf"), 34, 0.12),
+        ("stats", tt.get("stats", "GITHUB STATS"),
          tt.get("fonte_about", "fonts-local/goodly-bold.otf"), 34, 0.12),
     ]
     for name, text, font_rel, size, tracking in items:

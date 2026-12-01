@@ -30,7 +30,9 @@ recursos_fonte = []                        # ex.: ["ss01"] para letras alternati
 subtitulo        = "C++ Developer · Web Development Enthusiast"
 fonte_subtitulo  = "fonts-local/goodly-semibold.otf"
 about            = "ABOUT ME"
-fonte_about      = "fonts-local/goodly-bold.otf"
+tech             = "TECH STACK"
+stats            = "GITHUB STATS"
+fonte_about      = "fonts-local/goodly-bold.otf"    # usada nos três títulos de seção
 
 
 # ---------- Linha que digita no topo (abaixo da saudação) ----------
@@ -84,6 +86,36 @@ info = [
 [arte]
 cor_principal  = "#a6efe4"
 cor_secundaria = "#f47174"
+
+# ---------- Tech Stack ----------
+# Ícones disponíveis: cplusplus, python, html5, css, javascript, arduino, git, github
+# (mais logos podem ser adicionados em scripts/logos.json, vindos de simpleicons.org)
+[stack]
+icones = ["cplusplus", "python", "html5", "css", "javascript", "arduino", "git", "github"]
+velocidade_borda = 10        # segundos por volta do brilho da borda
+
+# ---------- Redes sociais (botões abaixo da Tech Stack) ----------
+# Preencha o link de cada uma. Sem link, o botão aparece mas não é clicável.
+# Opções de nome: github, instagram, telegram, gmail, x
+[[redes]]
+nome = "github"
+rotulo = "GitHub"
+link = "https://github.com/peaceogk"
+
+[[redes]]
+nome = "instagram"
+rotulo = "Instagram"
+link = ""          # ex.: https://instagram.com/seu_usuario
+
+[[redes]]
+nome = "telegram"
+rotulo = "Telegram"
+link = ""          # ex.: https://t.me/seu_usuario
+
+[[redes]]
+nome = "gmail"
+rotulo = "Gmail"
+link = ""          # ex.: mailto:seuemail@gmail.com
 
 # Números no fim do card (preenchidos pelo GitHub Action).
 [estatisticas]

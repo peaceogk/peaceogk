@@ -33,18 +33,37 @@
   <img src="./assets/terminal-card.svg" width="100%" alt="peaceogk@github: Kevin Ruan, IT Maintenance &amp; Support student. C++ and web development. Barueri, SP - Brazil." />
 </div>
 
-<h2 align="center">💻 Tech Stack</h2>
+<h2 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/tech-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./assets/tech-light.svg" />
+    <img src="./assets/tech-dark.svg" height="30" alt="Tech Stack" />
+  </picture>
+</h2>
 
 <p align="center">
-  <a href="https://skillicons.dev">
-    <img src="https://skillicons.dev/icons?i=cpp,python,html,css,js,arduino,git,github&theme=dark" alt="C++, Python, HTML, CSS, JavaScript, Arduino, Git, GitHub" />
-  </a>
+  <img src="./assets/tech-stack.svg" alt="C++, Python, HTML5, CSS, JavaScript, Arduino, Git, GitHub" />
 </p>
 
-<h2 align="center">📊 GitHub Stats</h2>
+<!-- redes:inicio -->
+<p align="center">
+  <a href="https://github.com/peaceogk"><img src="./assets/social-github.svg" height="66" alt="GitHub" /></a>
+  <img src="./assets/social-instagram.svg" height="66" alt="Instagram" />
+  <img src="./assets/social-telegram.svg" height="66" alt="Telegram" />
+  <img src="./assets/social-gmail.svg" height="66" alt="Gmail" />
+</p>
+<!-- redes:fim -->
+
+<h2 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/stats-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./assets/stats-light.svg" />
+    <img src="./assets/stats-dark.svg" height="30" alt="GitHub Stats" />
+  </picture>
+</h2>
 
 <p align="center">
-  <img src="./assets/stats.svg" width="78%" alt="Contribution streak stats" />
+  <img src="./assets/stats.svg" width="88%" alt="Contribution streak stats" />
 </p>
 
 <h2 align="center">📈 Activity Graph</h2>
