@@ -48,7 +48,9 @@ codigo = [
 # Deixe a lista vazia [] para voltar à cor_destaque fixa.
 cores_animadas = ["#f7768e", "#7aa2f7", "#bb9af7"]   # vermelho, azul, roxo (tons suaves)
 velocidade_gradiente = 9                              # segundos por volta
-fundo_pontinhos = true                                # grade de pontinhos atrás da arte
+arte_animada = true                                   # dragão 3D girando (assets/ascii-anim.json)
+opacidade_fundo_ascii = 0.85                          # força dos "M" do fundo da animação (0 a 1)
+fundo_pontinhos = true                                # grade de pontinhos (só na arte parada)
 brilho_silhueta = 0.16                                # preenchimento suave do desenho (0 = sem)
 
 # Frases que o prompt do card "digita" em loop.
