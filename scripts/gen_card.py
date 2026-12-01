@@ -3,7 +3,8 @@ Card estilo terminal (assets/terminal-card.svg):
 arte ASCII à esquerda (com fundo de pontinhos animado) + prompt digitando,
 e o painel de infos à direita.
 
-Conteúdo em perfil.toml; arte em assets/ascii-art.txt + assets/ascii-colors.txt
+Conteúdo em perfil.toml. Arte: assets/ascii-anim.json (animação, quadros de texto)
+ou, se arte_animada = false, a arte parada de assets/ascii-art.txt + ascii-colors.txt
 (+ assets/ascii-mask.png, se existir: contorno exato do desenho).
 Com [card].cores_animadas, tudo que é "cor de destaque" no card (título,
 sublinhado, prompt, cursor e a arte) vira um gradiente animado entre essas cores.
@@ -11,6 +12,7 @@ sublinhado, prompt, cursor e a arte) vira um gradiente animado entre essas cores
 from __future__ import annotations
 
 import base64
+import json
 
 import svgkit as K
 from svgkit import ASSETS, BG, PANEL, BORDER, TEXT, MUTED, esc, mix
@@ -20,13 +22,13 @@ SWATCHES = ["#484f58", "#ff7b72", "#3fb950", "#d29922",
 
 W = 1000
 BAR_H = 40
-FS, LH = 16, 25
-TITLE_FS = 21
+FS, LH = 15, 24
+TITLE_FS = 20
 ART_FS = 11.5
 ART_LH = round(ART_FS * K.CHAR * 1.9, 2)   # mantém a proporção usada na conversão
 PROMPT_FS = 15
-LEFT_X, LEFT_W = 36, 414
-RIGHT_X = 482
+LEFT_X, LEFT_W = 28, 474
+RIGHT_X = 532
 MAX_COLS = int((W - RIGHT_X - 30) / (FS * K.CHAR))
 
 # opacidade de cada tom da arte quando ela usa o gradiente (a = mais apagado)
@@ -145,9 +147,76 @@ def art_lines(art, colors, pal, x, top, use_flow: bool) -> str:
 
 
 # ---------------------------------------------------------------------------
+#  Arte ASCII animada (quadros de texto trocando, como um GIF)
+# ---------------------------------------------------------------------------
+def anim_size(anim: dict) -> tuple[float, float, int, int]:
+    """Tamanho do caractere para caber na coluna: (largura, altura de linha, colunas, linhas)."""
+    q = anim["quadros"]
+    rows, cols = len(q[0]), len(q[0][0])
+    cw = min(LEFT_W / cols, 8.0)
+    return cw, cw * 2, cols, rows          # célula 1:2, igual ao GIF original
+
+
+def anim_art(anim: dict, x: float, top: float, bg_opacity: float) -> tuple[str, str]:
+    """Cada quadro é um grupo de linhas de texto; um <animate> mostra um por vez.
+    O fundo (linhas só de 'M') é desenhado uma vez; cada quadro redesenha só as
+    linhas onde o desenho aparece, com um retângulo por trás para cobrir o fundo."""
+    cw, lh, cols, rows = anim_size(anim)
+    fs = cw / K.CHAR
+    bg = anim.get("fundo", "M")
+    frames = anim["quadros"]
+    durs = anim.get("duracoes_ms") or [60] * len(frames)
+    total = sum(durs)
+    starts = [sum(durs[:i]) for i in range(len(durs))]
+
+    def row_y(r):
+        return top + (r + 1) * lh - lh * 0.28
+
+    def row_text(r, row):
+        parts, run, run_bg = [], "", None
+        for ch in row + "\0":
+            is_bg = ch == bg
+            if ch == "\0" or (run and is_bg != run_bg):
+                if run:
+                    parts.append(f'<tspan class="e">{esc(run)}</tspan>' if run_bg else esc(run))
+                run = ""
+            if ch != "\0":
+                run += ch
+                run_bg = is_bg
+        return f'<text x="{x:.1f}" y="{row_y(r):.1f}">{"".join(parts)}</text>'
+
+    static = "".join(f'<text x="{x:.1f}" y="{row_y(r):.1f}"><tspan class="e">{bg * cols}</tspan></text>'
+                     for r in range(rows))
+    groups = []
+    n = len(frames)
+    for i, frame in enumerate(frames):
+        a, b = starts[i] / total, (starts[i] + durs[i]) / total
+        if i == 0:
+            vals, keys, init = "visible;hidden", f"0;{b:.5f}", "visible"
+        elif i == n - 1:
+            vals, keys, init = "hidden;visible", f"0;{a:.5f}", "hidden"
+        else:
+            vals, keys, init = "hidden;visible;hidden", f"0;{a:.5f};{b:.5f}", "hidden"
+        lines = []
+        for r, row in enumerate(frame):
+            if set(row) <= {bg}:
+                continue
+            lines.append(f'<rect x="{x:.1f}" y="{top + r * lh:.1f}" width="{cols * cw:.1f}" height="{lh:.2f}"/>'
+                         + row_text(r, row))
+        groups.append(f'<g visibility="{init}"><animate attributeName="visibility" values="{vals}" '
+                      f'keyTimes="{keys}" dur="{total}ms" calcMode="discrete" repeatCount="indefinite"/>'
+                      f'{"".join(lines)}</g>')
+    css = (f".anim text{{font-size:{fs:.2f}px;white-space:pre;fill:{FLOW};}}"
+           f".anim .e{{fill-opacity:{bg_opacity};font-weight:700;}}"
+           f".anim rect{{fill:{BG};}}")
+    return css, f'<g class="anim">{static}{"".join(groups)}</g>'
+
+
+# ---------------------------------------------------------------------------
 #  Card
 # ---------------------------------------------------------------------------
-def build(cfg: dict, data: dict, art: list[str], colors: list[str], mask_b64: str = "") -> str:
+def build(cfg: dict, data: dict, art: list[str], colors: list[str], mask_b64: str = "",
+          anim: dict | None = None) -> str:
     user = cfg.get("usuario", "user")
     host = cfg.get("host", "github")
     accent = cfg.get("cor_destaque", "#7fd1c7")
@@ -192,9 +261,13 @@ def build(cfg: dict, data: dict, art: list[str], colors: list[str], mask_b64: st
     right_bottom = pal_y + 22
 
     # ----- coluna esquerda: arte + prompt -----
-    acw = ART_FS * K.CHAR
-    cols = max((len(line) for line in art), default=1)
-    art_w, art_h = cols * acw, len(art) * ART_LH
+    if anim:
+        acw, alh, cols, nrows = anim_size(anim)
+        art_w, art_h = cols * acw, nrows * alh
+    else:
+        acw = ART_FS * K.CHAR
+        cols = max((len(line) for line in art), default=1)
+        art_w, art_h = cols * acw, len(art) * ART_LH
     gap, prompt_h = 40, 30 + PROMPT_FS
     group_h = art_h + gap + prompt_h
     art_top = top + max(0, (right_bottom - top - group_h) / 2)
@@ -220,14 +293,14 @@ def build(cfg: dict, data: dict, art: list[str], colors: list[str], mask_b64: st
 
     # fundo de pontinhos atrás da arte
     bg_defs, bg_body = "", ""
-    if card.get("fundo_pontinhos", True):
+    if card.get("fundo_pontinhos", True) and not anim:
         bx, by = LEFT_X - 8, art_top - 26
         bg_defs, bg_body = halftone(bx, by, LEFT_W + 16, art_h + 52)
 
     # silhueta: recorta as letras no contorno exato do desenho e apaga os
     # pontinhos por trás dele
     art_mask, art_attr, hider = "", "", ""
-    if mask_b64:
+    if mask_b64 and not anim:
         box = f'x="{art_x:.1f}" y="{art_top:.1f}" width="{art_w:.1f}" height="{art_h:.1f}"'
         art_mask = (f'<mask id="sil" maskUnits="userSpaceOnUse" {box}>'
                     f'<image {box} preserveAspectRatio="none" href="data:image/png;base64,{mask_b64}"/></mask>')
@@ -235,6 +308,12 @@ def build(cfg: dict, data: dict, art: list[str], colors: list[str], mask_b64: st
         glow = card.get("brilho_silhueta", 0.16)
         hider = (f'<g mask="url(#sil)"><rect {box} fill="{BG}"/>'
                  f'<rect {box} fill="{FLOW}" opacity="{glow}"/></g>')
+
+    anim_css = ""
+    if anim:
+        anim_css, art_body = anim_art(anim, art_x, art_top, card.get("opacidade_fundo_ascii", 0.24))
+    else:
+        art_body = f'<g class="art"{art_attr}>{art_lines(art, colors, pal, art_x, art_top, use_flow)}</g>'
 
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{height}" viewBox="0 0 {W} {height}" role="img" aria-labelledby="title desc">
 <title id="title">{esc(title)}</title>
@@ -249,6 +328,7 @@ text{{font-family:{K.FONT_STACK};}}
 .tw0{{animation:tw 3.2s ease-in-out infinite;}}
 .tw1{{animation:tw 3.2s ease-in-out -1.1s infinite;}}
 .tw2{{animation:tw 3.2s ease-in-out -2.2s infinite;}}
+{anim_css}
 </style>
 {flow_gradient(flow_colors, seconds)}
 <clipPath id="win"><rect x="1" y="1" width="{W - 2}" height="{height - 2}" rx="12"/></clipPath>
@@ -265,7 +345,7 @@ text{{font-family:{K.FONT_STACK};}}
 
 {bg_body}
 {hider}
-<g class="art"{art_attr}>{art_lines(art, colors, pal, art_x, art_top, use_flow)}</g>
+{art_body}
 
 <g class="p">
 <path d="M{px + 20} {p1 - 5.5:.1f} H{px} V{p2 - 5.5:.1f} h14" stroke="{FLOW}" stroke-opacity="0.75" stroke-width="1.6" fill="none"/>
@@ -293,5 +373,9 @@ def generate(cfg: dict, data: dict) -> None:
         return path.read_text(encoding="utf-8").rstrip("\n").split("\n") if path.exists() else []
     mask = ASSETS / "ascii-mask.png"
     mask_b64 = base64.b64encode(mask.read_bytes()).decode() if mask.exists() else ""
+    anim = None
+    anim_file = ASSETS / "ascii-anim.json"
+    if cfg.get("card", {}).get("arte_animada", True) and anim_file.exists():
+        anim = json.loads(anim_file.read_text(encoding="utf-8"))
     K.write("terminal-card.svg",
-            build(cfg, data, read("ascii-art.txt"), read("ascii-colors.txt"), mask_b64))
+            build(cfg, data, read("ascii-art.txt"), read("ascii-colors.txt"), mask_b64, anim))
