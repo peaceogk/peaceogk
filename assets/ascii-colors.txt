@@ -1,22 +1,27 @@
-                          ccccb
-                       bcdddddc
-                     bddeeddddb    bccc
-              a    bdeeeedddddcccddedeec
-           b     bcdedeeddddeeeeeeeeeecc
-               bcddeeeeededeedeeeeeeddc
-              cceeeeeddedeedeeeeeeedcdb
-    b        cdeeeeddeeeeddeeeeeeeeddc
-      c    bddeedcdeeeeeeddeeeeeedddcb
-rssssbb    cddecddeeeedeeeeeeedeeeddb
-ssss b ccbcdcccddddeddddddeeddddddcb
- bs  a  bccdcbbcccdcddcdddcdcccddcb
- asssss  bbbbbbbcdcddcbcccddddddddc
-rssssssrabbbbbbbbccdddcdddddddcccccb
-asssssttssssbbbbbbbbbcbcccccdccdcdcc
-aa   a   brcbb abbbbbbbcccdcdccccccb
-sb       a   bb  bbbbbbbcccdccccccbb
-ab          b      bbbbbbcccccccccb
- b   a     baa       bbbbbbcccb  bbbb
-   aaa                   bbbbb      ccb
-  a                   s   bbb        bb
- a   a
+                                                       cdc
+                 d                                      dee
+              ccec d                                deed dee
+         cdeeeeeeedc                                  deecdee
+       deeeddeeeedcddc                                cceeeeee
+      eeec   deeeedc                            cddeeeeeeeeeeeedc
+   cdeee                                       deeeeecceeeeeeeeeeeedc
+   ceeed                                       cdddddcdeeeeeeeeeeeeeeeec
+   deeed                                               deeeeeedcccdddded
+  ceeeed                                      ce        eeeeeeeeeedc   ec
+  cdeeee                                      ded        eeeeeeeeeeed  cd
+   deeeec                            deedc dddeeed     d  eeeeeeeed    dd
+   deeeeec                            deeeeeeeeeeeedccee   eeeeeeeec ddc
+    ceeeeec                     cdcc  deeeeeeeeeeeeeeeee   eeeeeeeeedc
+    deeeeeed                     deeeeeeeeeeeeeeeeeeeeee  ceeeeeeeee
+      ceeeeeec                    ceeeeeeeeeeeeeeeeeeeeeddeedeeeeeeec  c
+      deeeeeeeed             cddddeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeed
+         deeeeeeedc      d  eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeedc
+        ceeeeeeeeeeeeddc eeddeeeeeeeeeeeedddeeee deeeeeeeeeeeeeeeeeec
+            deeeeeeeeeeeeeeeeeeeeeeeeeed      eec deeeeeeeeeeeeeeeec
+           cddddeeeeeeeeeeeeeeeeeeeeeec       ced  deeeeeeeeeeeeeec
+                eeeeeeeeeeeeeeeeeeeeeeed             deeeeeeeeeeeec
+               cc   deeeeeeeeeeddc cdeeee              cddeeeddeeeee
+                    dd                dee                       ceee
+                                       eec                        eed
+                                       dec                        ced
+                                                                   cc

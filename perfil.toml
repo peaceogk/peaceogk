@@ -41,6 +41,10 @@ frases = [
   "IT Technician in training",
 ]
 
+# Degradê animado do título, do prompt e da arte (desliza em loop).
+degrade = ["#f38ba8", "#89b4fa", "#cba6f7"]   # vermelho, azul, roxo (tons suaves)
+velocidade_degrade = 9                         # segundos por volta
+
 # Linhas do painel, na ordem: ["Chave", "Valor"].
 # ["", ""] vira um espaço entre blocos. Máx. ~50 caracteres por linha.
 info = [
@@ -60,11 +64,10 @@ info = [
   ["Contact.GitHub",  "github.com/peaceogk"],
 ]
 
-# Cores da arte ASCII (assets/ascii-art.txt + ascii-colors.txt).
+# Arte ASCII do card (assets/ascii-art.txt + ascii-colors.txt).
 # Para trocar a arte: scripts/ascii_from_image.py
 [arte]
-cor_principal  = "#a6efe4"
-cor_secundaria = "#f47174"
+tamanho_fonte = 9.2  # tamanho dos caracteres (px)
 
 # Números no fim do card (preenchidos pelo GitHub Action).
 [estatisticas]
