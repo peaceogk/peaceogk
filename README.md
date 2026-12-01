@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="./assets/banner.gif" width="100%" alt="Animated banner: black and white football GIF" />
+  <img src="./assets/banner.webp" width="100%" alt="Animated banner: Michelangelo's Creation of Adam hands in a dot-matrix style, reaching each other until a burst of light" />
 </div>
 
 <h1 align="center">
