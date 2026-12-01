@@ -9,18 +9,25 @@
     <img src="./assets/greeting-dark.svg" height="72" alt="Hey there! I'm Kevin 👋" />
   </picture>
 </h1>
-<h3 align="center">C++ Developer · Web Development Enthusiast</h3>
+<h3 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/subtitle-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./assets/subtitle-light.svg" />
+    <img src="./assets/subtitle-dark.svg" height="30" alt="C++ Developer · Web Development Enthusiast" />
+  </picture>
+</h3>
 
 <p align="center">
   <img src="./assets/typing.svg" alt='std::cout &lt;&lt; "Hello, World!";' />
 </p>
 
-<p align="center">
-  IT Maintenance &amp; Support student from Brazil 🇧🇷 who loves writing C++ and building websites.<br/>
-  Learning something new with every commit.
-</p>
-
-<h2 align="center">🦋 About Me</h2>
+<h2 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/about-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./assets/about-light.svg" />
+    <img src="./assets/about-dark.svg" height="30" alt="About Me" />
+  </picture>
+</h2>
 
 <div align="center">
   <img src="./assets/terminal-card.svg" width="100%" alt="peaceogk@github: Kevin Ruan, IT Maintenance &amp; Support student. C++ and web development. Barueri, SP - Brazil." />
