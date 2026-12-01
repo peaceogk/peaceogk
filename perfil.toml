@@ -23,6 +23,16 @@ fonte    = "fonts-local/Heathergreen.otf"
 recursos_fonte = []                        # ex.: ["ss01"] para letras alternativas
 
 
+# ---------- Títulos com a fonte Goodly ----------
+# A fonte fica só no seu PC (fonts-local/). Pesos: extralight, light, regular,
+# medium, semibold, bold.
+[titulos]
+subtitulo        = "C++ Developer · Web Development Enthusiast"
+fonte_subtitulo  = "fonts-local/goodly-semibold.otf"
+about            = "ABOUT ME"
+fonte_about      = "fonts-local/goodly-bold.otf"
+
+
 # ---------- Linha que digita no topo (abaixo da saudação) ----------
 [cabecalho]
 codigo = [
