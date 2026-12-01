@@ -14,7 +14,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import gen_card  # noqa: E402
 import gen_greeting  # noqa: E402
+import gen_social  # noqa: E402
 import gen_stats  # noqa: E402
+import gen_techicons  # noqa: E402
 import gen_titles  # noqa: E402
 import gen_typing  # noqa: E402
 import github_data  # noqa: E402
@@ -29,6 +31,8 @@ def main() -> int:
     gen_typing.generate(cfg)
     gen_card.generate(cfg, data)
     gen_stats.generate(cfg, data)
+    gen_techicons.generate(cfg)
+    gen_social.generate(cfg)
     return 0
 
 
