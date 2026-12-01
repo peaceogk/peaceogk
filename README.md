@@ -63,13 +63,17 @@
 </h2>
 
 <p align="center">
-  <img src="./assets/stats.svg" width="88%" alt="Contribution streak stats" />
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="./assets/stats-still.svg" />
+    <img src="./assets/stats.svg" width="100%" alt="Total contributions, current streak and longest streak" />
+  </picture>
 </p>
 
-<h2 align="center">📈 Activity Graph</h2>
-
 <p align="center">
-  <img src="./assets/activity.svg" width="100%" alt="Contribution graph for the last 31 days" />
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="./assets/activity-still.svg" />
+    <img src="./assets/activity.svg" width="100%" alt="Contributions over time: daily GitHub contributions for the last 31 days" />
+  </picture>
 </p>
 
 <!-- As imagens são geradas por scripts/build.py (GitHub Action diária). Textos e cores: perfil.toml -->

@@ -117,6 +117,10 @@ nome = "gmail"
 rotulo = "Gmail"
 link = ""          # ex.: mailto:seuemail@gmail.com
 
+# ---------- Gráfico de contribuições ----------
+[grafico]
+dias = 31          # quantos dias aparecem no gráfico
+
 # Números no fim do card (preenchidos pelo GitHub Action).
 [estatisticas]
 mostrar       = true
