@@ -1,12 +1,19 @@
 """
 Card estilo terminal (assets/terminal-card.svg):
-arte ASCII colorida à esquerda + prompt digitando, e o painel de infos à direita.
-Conteúdo em perfil.toml; arte em assets/ascii-art.txt + assets/ascii-colors.txt.
+arte ASCII à esquerda (com fundo de pontinhos animado) + prompt digitando,
+e o painel de infos à direita.
+
+Conteúdo em perfil.toml; arte em assets/ascii-art.txt + assets/ascii-colors.txt
+(+ assets/ascii-mask.png, se existir: contorno exato do desenho).
+Com [card].cores_animadas, tudo que é "cor de destaque" no card (título,
+sublinhado, prompt, cursor e a arte) vira um gradiente animado entre essas cores.
 """
 from __future__ import annotations
 
+import base64
+
 import svgkit as K
-from svgkit import ASSETS, BG, PANEL, BORDER, TEXT, MUTED, BLUE, esc, mix
+from svgkit import ASSETS, BG, PANEL, BORDER, TEXT, MUTED, esc, mix
 
 SWATCHES = ["#484f58", "#ff7b72", "#3fb950", "#d29922",
             "#58a6ff", "#bc8cff", "#39c5cf", "#f0f6fc"]
@@ -15,33 +22,93 @@ W = 1000
 BAR_H = 40
 FS, LH = 16, 25
 TITLE_FS = 21
-ART_FS, ART_LH = 14, 16
+ART_FS = 11.5
+ART_LH = round(ART_FS * K.CHAR * 1.9, 2)   # mantém a proporção usada na conversão
 PROMPT_FS = 15
 LEFT_X, LEFT_W = 36, 414
 RIGHT_X = 482
 MAX_COLS = int((W - RIGHT_X - 30) / (FS * K.CHAR))
+
+# opacidade de cada tom da arte quando ela usa o gradiente (a = mais apagado)
+LEVEL_OPACITY = {"a": 0.45, "b": 0.62, "c": 0.82, "d": 0.93, "e": 1.0}
+FLOW = "url(#flow)"
 
 
 def fmt(n) -> str:
     return "—" if n is None else f"{n:,}"
 
 
+# ---------------------------------------------------------------------------
+#  Gradiente animado e fundo de pontinhos
+# ---------------------------------------------------------------------------
+def flow_gradient(colors: list[str], seconds: float, period: float = 560) -> str:
+    """Gradiente que se repete e desliza na diagonal: o loop fica contínuo."""
+    cols = colors + [colors[0]]
+    stops = "".join(f'<stop offset="{i / (len(cols) - 1):.3f}" stop-color="{c}"/>'
+                    for i, c in enumerate(cols))
+    dx, dy = period, period * 0.5
+    anim = ""
+    if len(set(colors)) > 1:
+        anim = (f'<animateTransform attributeName="gradientTransform" type="translate" '
+                f'from="0 0" to="{dx:.0f} {dy:.0f}" dur="{seconds}s" repeatCount="indefinite"/>')
+    return (f'<linearGradient id="flow" gradientUnits="userSpaceOnUse" x1="0" y1="0" '
+            f'x2="{dx:.0f}" y2="{dy:.0f}" spreadMethod="repeat">{stops}{anim}</linearGradient>')
+
+
+def halftone(x: float, y: float, w: float, h: float) -> tuple[str, str]:
+    """Grade de quadradinhos com manchas claras/escuras passeando por cima.
+    Devolve (defs, desenho)."""
+    cx, cy = x + w / 2, y + h / 2
+
+    def blob(grad, r, px, py, path, dur):
+        vals = ";".join(f"{a:.0f} {b:.0f}" for a, b in path)
+        return (f'<circle cx="{px:.0f}" cy="{py:.0f}" r="{r}" fill="url(#{grad})">'
+                f'<animateTransform attributeName="transform" type="translate" values="{vals}" '
+                f'dur="{dur}s" repeatCount="indefinite"/></circle>')
+
+    dark = [
+        blob("hd", 150, x + w * 0.25, y + h * 0.3, [(0, 0), (120, 90), (60, 220), (-40, 120), (0, 0)], 19),
+        blob("hd", 120, x + w * 0.8, y + h * 0.7, [(0, 0), (-150, -60), (-90, -220), (20, -120), (0, 0)], 23),
+        blob("hd", 100, x + w * 0.6, y + h * 0.1, [(0, 0), (-60, 140), (90, 260), (40, 90), (0, 0)], 17),
+    ]
+    light = [
+        blob("hl", 140, x + w * 0.7, y + h * 0.25, [(0, 0), (-130, 110), (-200, 30), (-80, -40), (0, 0)], 21),
+        blob("hl", 120, x + w * 0.2, y + h * 0.8, [(0, 0), (110, -140), (220, -60), (100, 40), (0, 0)], 25),
+    ]
+    region = f'x="{x:.0f}" y="{y:.0f}" width="{w:.0f}" height="{h:.0f}"'
+    defs = f"""
+<pattern id="dots" width="8" height="8" patternUnits="userSpaceOnUse"><rect x="2.5" y="2.5" width="3" height="3" fill="{TEXT}"/></pattern>
+<pattern id="dotsBig" width="8" height="8" patternUnits="userSpaceOnUse"><rect x="1.5" y="1.5" width="5" height="5" fill="{TEXT}"/></pattern>
+<radialGradient id="hd"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+<radialGradient id="hl"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<radialGradient id="vg" cx="0.5" cy="0.5" r="0.72"><stop offset="0.5" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient>
+<mask id="mSmall" maskUnits="userSpaceOnUse" {region}><rect {region} fill="#8a8a8a"/>{"".join(dark)}{"".join(light)}</mask>
+<mask id="mBig" maskUnits="userSpaceOnUse" {region}><rect {region} fill="#000"/>{"".join(light)}</mask>
+<mask id="mVig" maskUnits="userSpaceOnUse" {region}><rect {region} fill="url(#vg)"/></mask>"""
+    body = (f'<g mask="url(#mVig)">'
+            f'<rect {region} fill="url(#dots)" mask="url(#mSmall)" opacity="0.11"/>'
+            f'<rect {region} fill="url(#dotsBig)" mask="url(#mBig)" opacity="0.09"/></g>')
+    return defs, body
+
+
+# ---------------------------------------------------------------------------
+#  Arte ASCII
+# ---------------------------------------------------------------------------
 def art_palette(cfg: dict) -> dict:
-    teal = cfg.get("arte", {}).get("cor_principal", "#d4efeb")
+    main = cfg.get("arte", {}).get("cor_principal", "#d4efeb")
     red = cfg.get("arte", {}).get("cor_secundaria", cfg.get("cor_segunda", "#f47174"))
-    pal = {code: mix(BG, teal, t) for code, t in zip("abcde", (0.42, 0.58, 0.74, 0.88, 1.0))}
+    pal = {code: mix(BG, main, t) for code, t in zip("abcde", (0.42, 0.58, 0.74, 0.88, 1.0))}
     pal.update({code: mix(BG, red, t) for code, t in zip("rstu", (0.45, 0.65, 0.82, 1.0))})
     return pal
 
 
-def art_lines(art: list[str], colors: list[str], pal: dict, x: float, top: float) -> str:
+def art_lines(art, colors, pal, x, top, use_flow: bool) -> str:
     cw = ART_FS * K.CHAR
     out, twinkle = [], 0
     for i, line in enumerate(art):
         if not line.strip():
             continue
-        codes = colors[i] if i < len(colors) else ""
-        codes = codes.ljust(len(line), "c")
+        codes = (colors[i] if i < len(colors) else "").ljust(len(line), "c")
         spans, run_code, run = [], None, ""
 
         def flush():
@@ -50,14 +117,20 @@ def art_lines(art: list[str], colors: list[str], pal: dict, x: float, top: float
                 return
             if run_code is None or run.strip() == "":
                 spans.append(esc(run))
+                return
+            classes = []
+            if run_code in "rstu":
+                twinkle += 1
+                classes.append(f"tw{twinkle % 3}")
+                paint = f'fill="{pal.get(run_code)}"'
+            elif use_flow:
+                paint = f'fill="{FLOW}" fill-opacity="{LEVEL_OPACITY.get(run_code, 0.7)}"'
             else:
-                cls = ""
-                if run_code in "rstu":
-                    twinkle += 1
-                    cls = f' class="tw{twinkle % 3}"'
-                if run_code in "de":
-                    cls = cls[:-1] + ' b"' if cls else ' class="b"'
-                spans.append(f'<tspan fill="{pal.get(run_code, pal["c"])}"{cls}>{esc(run)}</tspan>')
+                paint = f'fill="{pal.get(run_code, pal["c"])}"'
+            if run_code in "de":
+                classes.append("b")
+            cls = f' class="{" ".join(classes)}"' if classes else ""
+            spans.append(f'<tspan {paint}{cls}>{esc(run)}</tspan>')
 
         for ch, code in zip(line, codes):
             if ch != " " and code != run_code:
@@ -71,13 +144,20 @@ def art_lines(art: list[str], colors: list[str], pal: dict, x: float, top: float
     return "".join(out)
 
 
-def build(cfg: dict, data: dict, art: list[str], colors: list[str]) -> str:
+# ---------------------------------------------------------------------------
+#  Card
+# ---------------------------------------------------------------------------
+def build(cfg: dict, data: dict, art: list[str], colors: list[str], mask_b64: str = "") -> str:
     user = cfg.get("usuario", "user")
     host = cfg.get("host", "github")
     accent = cfg.get("cor_destaque", "#7fd1c7")
     card = cfg.get("card", {})
     phrases = card.get("frases") or ["hello, world"]
     info = [list(row) for row in card.get("info", [])]
+    anim_colors = card.get("cores_animadas") or []
+    use_flow = len(anim_colors) > 0
+    flow_colors = anim_colors or [accent]
+    seconds = card.get("velocidade_gradiente", 9)
 
     st = cfg.get("estatisticas", {})
     if st.get("mostrar", True):
@@ -115,7 +195,7 @@ def build(cfg: dict, data: dict, art: list[str], colors: list[str]) -> str:
     acw = ART_FS * K.CHAR
     cols = max((len(line) for line in art), default=1)
     art_w, art_h = cols * acw, len(art) * ART_LH
-    gap, prompt_h = 44, 30 + PROMPT_FS
+    gap, prompt_h = 40, 30 + PROMPT_FS
     group_h = art_h + gap + prompt_h
     art_top = top + max(0, (right_bottom - top - group_h) / 2)
     art_x = LEFT_X + (LEFT_W - art_w) / 2
@@ -135,9 +215,26 @@ def build(cfg: dict, data: dict, art: list[str], colors: list[str]) -> str:
 
     height = int(max(right_bottom, p2 + 10) + 42)
     title_w = len(title) * TITLE_FS * K.CHAR
-    line_col = mix(accent, BG, 0.15)
     desc = "; ".join(f"{k}: {v}" for k, v in info if k)
     pal = art_palette(cfg)
+
+    # fundo de pontinhos atrás da arte
+    bg_defs, bg_body = "", ""
+    if card.get("fundo_pontinhos", True):
+        bx, by = LEFT_X - 8, art_top - 26
+        bg_defs, bg_body = halftone(bx, by, LEFT_W + 16, art_h + 52)
+
+    # silhueta: recorta as letras no contorno exato do desenho e apaga os
+    # pontinhos por trás dele
+    art_mask, art_attr, hider = "", "", ""
+    if mask_b64:
+        box = f'x="{art_x:.1f}" y="{art_top:.1f}" width="{art_w:.1f}" height="{art_h:.1f}"'
+        art_mask = (f'<mask id="sil" maskUnits="userSpaceOnUse" {box}>'
+                    f'<image {box} preserveAspectRatio="none" href="data:image/png;base64,{mask_b64}"/></mask>')
+        art_attr = ' mask="url(#sil)"'
+        glow = card.get("brilho_silhueta", 0.16)
+        hider = (f'<g mask="url(#sil)"><rect {box} fill="{BG}"/>'
+                 f'<rect {box} fill="{FLOW}" opacity="{glow}"/></g>')
 
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{height}" viewBox="0 0 {W} {height}" role="img" aria-labelledby="title desc">
 <title id="title">{esc(title)}</title>
@@ -153,10 +250,10 @@ text{{font-family:{K.FONT_STACK};}}
 .tw1{{animation:tw 3.2s ease-in-out -1.1s infinite;}}
 .tw2{{animation:tw 3.2s ease-in-out -2.2s infinite;}}
 </style>
+{flow_gradient(flow_colors, seconds)}
 <clipPath id="win"><rect x="1" y="1" width="{W - 2}" height="{height - 2}" rx="12"/></clipPath>
-<clipPath id="artclip"><rect x="{art_x - 8:.1f}" y="{art_top:.1f}" width="{art_w + 16:.1f}" height="{art_h:.1f}"/></clipPath>
-<linearGradient id="scan" x1="0" y1="0" x2="0" y2="1">
-<stop offset="0" stop-color="{accent}" stop-opacity="0"/><stop offset="0.5" stop-color="{accent}" stop-opacity="0.16"/><stop offset="1" stop-color="{accent}" stop-opacity="0"/></linearGradient>
+{bg_defs}
+{art_mask}
 {clips}
 </defs>
 <g clip-path="url(#win)">
@@ -166,22 +263,22 @@ text{{font-family:{K.FONT_STACK};}}
 <circle cx="24" cy="{BAR_H / 2}" r="6" fill="#ff5f57"/><circle cx="44" cy="{BAR_H / 2}" r="6" fill="#febc2e"/><circle cx="64" cy="{BAR_H / 2}" r="6" fill="#28c840"/>
 <text x="{W / 2}" y="{BAR_H / 2 + 4.5}" text-anchor="middle" style="font-size:13px;fill:{MUTED}">{esc(title)}: ~</text>
 
-<g class="art">{art_lines(art, colors, pal, art_x, art_top)}</g>
-<g clip-path="url(#artclip)"><rect x="{art_x - 8:.1f}" y="{art_top - 70:.1f}" width="{art_w + 16:.1f}" height="70" fill="url(#scan)">
-<animate attributeName="y" values="{art_top - 70:.1f};{art_top + art_h:.1f};{art_top + art_h:.1f}" keyTimes="0;0.55;1" dur="6s" repeatCount="indefinite"/></rect></g>
+{bg_body}
+{hider}
+<g class="art"{art_attr}>{art_lines(art, colors, pal, art_x, art_top, use_flow)}</g>
 
 <g class="p">
-<path d="M{px + 20} {p1 - 5.5:.1f} H{px} V{p2 - 5.5:.1f} h14" stroke="{line_col}" stroke-width="1.6" fill="none"/>
-<text x="{px + 26}" y="{p1:.1f}" fill="{accent}">({esc(title)})-[~]</text>
-<text x="{px + 20}" y="{p2:.1f}" fill="{BLUE}" font-weight="700">$</text>
+<path d="M{px + 20} {p1 - 5.5:.1f} H{px} V{p2 - 5.5:.1f} h14" stroke="{FLOW}" stroke-opacity="0.75" stroke-width="1.6" fill="none"/>
+<text x="{px + 26}" y="{p1:.1f}" fill="{FLOW}">({esc(title)})-[~]</text>
+<text x="{px + 20}" y="{p2:.1f}" fill="{FLOW}" font-weight="700">$</text>
 </g>
 {typed}
-<rect x="{text_x:.1f}" y="{p2 - PROMPT_FS * 0.82:.1f}" width="{pcw:.1f}" height="{PROMPT_FS * 1.05:.1f}" fill="{accent}">
+<rect x="{text_x:.1f}" y="{p2 - PROMPT_FS * 0.82:.1f}" width="{pcw:.1f}" height="{PROMPT_FS * 1.05:.1f}" fill="{FLOW}">
 {K.animate("x", cursor, total, base=text_x)}
 <animate attributeName="opacity" values="1;0" dur="1s" calcMode="discrete" repeatCount="indefinite"/></rect>
 
-<text x="{RIGHT_X}" y="{title_y:.1f}" style="font-size:{TITLE_FS}px;font-weight:700"><tspan fill="{accent}">{esc(user)}</tspan><tspan fill="{TEXT}">@</tspan><tspan fill="{accent}">{esc(host)}</tspan></text>
-<line x1="{RIGHT_X}" y1="{title_y + 12:.1f}" x2="{RIGHT_X + title_w:.1f}" y2="{title_y + 12:.1f}" stroke="{accent}" stroke-width="2" stroke-linecap="round"/>
+<text x="{RIGHT_X}" y="{title_y:.1f}" style="font-size:{TITLE_FS}px;font-weight:700"><tspan fill="{FLOW}">{esc(user)}</tspan><tspan fill="{TEXT}">@</tspan><tspan fill="{FLOW}">{esc(host)}</tspan></text>
+<line x1="{RIGHT_X}" y1="{title_y + 12:.1f}" x2="{RIGHT_X + title_w:.1f}" y2="{title_y + 12:.1f}" stroke="{FLOW}" stroke-width="2" stroke-linecap="round"/>
 {"".join(rows)}
 {swatches}
 </g>
@@ -194,4 +291,7 @@ def generate(cfg: dict, data: dict) -> None:
     def read(name):
         path = ASSETS / name
         return path.read_text(encoding="utf-8").rstrip("\n").split("\n") if path.exists() else []
-    K.write("terminal-card.svg", build(cfg, data, read("ascii-art.txt"), read("ascii-colors.txt")))
+    mask = ASSETS / "ascii-mask.png"
+    mask_b64 = base64.b64encode(mask.read_bytes()).decode() if mask.exists() else ""
+    K.write("terminal-card.svg",
+            build(cfg, data, read("ascii-art.txt"), read("ascii-colors.txt"), mask_b64))

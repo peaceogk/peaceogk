@@ -34,6 +34,13 @@ codigo = [
 
 # ---------- Card do terminal ----------
 [card]
+# Gradiente animado do card (título, sublinhado, prompt, cursor e arte ASCII).
+# Deixe a lista vazia [] para voltar à cor_destaque fixa.
+cores_animadas = ["#f7768e", "#7aa2f7", "#bb9af7"]   # vermelho, azul, roxo (tons suaves)
+velocidade_gradiente = 9                              # segundos por volta
+fundo_pontinhos = true                                # grade de pontinhos atrás da arte
+brilho_silhueta = 0.16                                # preenchimento suave do desenho (0 = sem)
+
 # Frases que o prompt do card "digita" em loop.
 frases = [
   "C++ developer",
@@ -60,7 +67,7 @@ info = [
   ["Contact.GitHub",  "github.com/peaceogk"],
 ]
 
-# Cores da arte ASCII (assets/ascii-art.txt + ascii-colors.txt).
+# Cores da arte ASCII quando cores_animadas está vazio.
 # Para trocar a arte: scripts/ascii_from_image.py
 [arte]
 cor_principal  = "#a6efe4"

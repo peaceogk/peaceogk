@@ -1,22 +1,32 @@
-                          ccccb
-                       bcdddddc
-                     bddeeddddb    bccc
-              a    bdeeeedddddcccddedeec
-           b     bcdedeeddddeeeeeeeeeecc
-               bcddeeeeededeedeeeeeeddc
-              cceeeeeddedeedeeeeeeedcdb
-    b        cdeeeeddeeeeddeeeeeeeeddc
-      c    bddeedcdeeeeeeddeeeeeedddcb
-rssssbb    cddecddeeeedeeeeeeedeeeddb
-ssss b ccbcdcccddddeddddddeeddddddcb
- bs  a  bccdcbbcccdcddcdddcdcccddcb
- asssss  bbbbbbbcdcddcbcccddddddddc
-rssssssrabbbbbbbbccdddcdddddddcccccb
-asssssttssssbbbbbbbbbcbcccccdccdcdcc
-aa   a   brcbb abbbbbbbcccdcdccccccb
-sb       a   bb  bbbbbbbcccdccccccbb
-ab          b      bbbbbbcccccccccb
- b   a     baa       bbbbbbcccb  bbbb
-   aaa                   bbbbb      ccb
-  a                   s   bbb        bb
- a   a
+                        bb bcb                              
+                 b    bccbcccbbb                            
+               bcccccccccccdccbbbbb                         
+         bbbcccccddeeeeeeeddccccbbb                         
+     bccccccccccddeeeeeeeedcc     bb                        
+      cccbbbbbbccdeeeeeeeddcccbbb                           
+       cb  bbbcccdeeeeeeedccb    b                          
+      b   bcccccddddccccdddccbb          bc  bbccbb         
+     bbbbbb    ccddccbbccddcc        bbbccccccccbbbbbbb     
+               cccccbbccddcccb      bccccddeeddcccccccbbb   
+                b bbcccddccbcb    ccccddeeeeeeeeeeedccb     
+                  cccdddccbcbb    ccdeeeeeeeeeeeeeeddccccbb 
+  bbbbb         bccddeedccc      bccdeddcccccccddeeeeedccb  
+ ccccccc        ccddddccccb     bccdddcccb   bccddeeeeddccb 
+ b cccb     bccccddedccb b    bcccdddccb      bccdeeeedccbb 
+   bcccccbb ccddeeeeddccb  bbcccddddccb       bccdeeeddccc  
+    ccbbcccccddeeeeeeddcccccccddeddccb        ccddeddccc    
+  bbcb   cccddeeeeeeeeeeeeeeeeeeedccb       bccddeddccbb    
+          bccddcccccddeeeeeeeddcccccb   bbbcccddddccc       
+           bccccb bcccccccccccccbcccccc ccccdddccccb        
+            bbbbbb   bbbbccbbb   bbbbbcccddddcccb           
+                                cccccccddeddccb             
+                 bcb           bcbcccddeeddcc               
+       bbccccb    ccb  bb       b cbccdeedccb               
+           ccccb  cccb bccb bc      ccddedcc                
+            bccccccdcccccccccb bb   bccdeddcc               
+             bccdeeeeeeeeeddcccc     ccccccccb              
+          bbcccddeeeeeeeeeeedccbcbcb     bcccc              
+        bcccccccddeeeeeeeeeeddcccccb      bcccb             
+       bb     bcccccddeeeeeeeddccccc      bcccc             
+             ccbbbbccccccccccccc bccccbbbcccccb             
+             c    ccbccbbcbb bcb   cccccccdccb              

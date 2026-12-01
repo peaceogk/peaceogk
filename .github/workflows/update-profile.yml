@@ -10,6 +10,7 @@ on:
       - perfil.toml
       - assets/ascii-art.txt
       - assets/ascii-colors.txt
+      - assets/ascii-mask.png
       - scripts/**
       - .github/workflows/update-profile.yml
 
