@@ -149,8 +149,8 @@ def stats_svg(cfg: dict, data: dict) -> str:
     from glass import BLOOM_FILTER, liquid_rim
     accent = cfg.get("cor_destaque", "#7fd1c7")
     s = streaks(data)
-    W, H = 820, 316
-    px, py, pw, ph, pr = 40, 42, 740, 212, 22
+    W, H = 788, 262
+    px, py, pw, ph, pr = 24, 18, 740, 212, 22
     col = pw / 3
     cx = [px + col * (i + 0.5) for i in range(3)]
     ring_r, ring_y = 40, py + 84
@@ -173,13 +173,6 @@ def stats_svg(cfg: dict, data: dict) -> str:
     fdefs, fbody = flame(cx[1], ring_y - ring_r + 8, 31)
     rim_defs, rim = liquid_rim("st", px, py, pw, ph, pr, lap=12, spot_r=46, iridescent=0.22)
 
-    spheres = """<g id="sph">
-<g><animateTransform attributeName="transform" type="translate" values="0 0;6 -5;-4 3;0 0" dur="16s" repeatCount="indefinite"/>
-<circle cx="100" cy="238" r="72" fill="url(#ball)"/></g>
-<g><animateTransform attributeName="transform" type="translate" values="0 0;-5 4;3 -3;0 0" dur="13s" repeatCount="indefinite"/>
-<circle cx="752" cy="70" r="50" fill="url(#ball)"/></g>
-<g><animateTransform attributeName="transform" type="translate" values="0 0;4 3;-3 -2;0 0" dur="11s" repeatCount="indefinite"/>
-<circle cx="338" cy="36" r="28" fill="url(#ball)"/></g></g>"""
     box = f'x="{px}" y="{py}" width="{pw}" height="{ph}" rx="{pr}"'
 
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-labelledby="st">
@@ -197,22 +190,19 @@ text{{font-family:{K.SANS_STACK};text-anchor:middle;}}
 .sweep{{animation:sweep 7s ease-in-out infinite;}}
 </style>
 {BLOOM_FILTER}
-<radialGradient id="ball" cx="0.36" cy="0.3" r="0.75"><stop offset="0" stop-color="#9b918a"/><stop offset="0.22" stop-color="#5d554f"/><stop offset="0.6" stop-color="#26221f"/><stop offset="1" stop-color="#0b0a09"/></radialGradient>
-<filter id="frost" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="13"/></filter>
+<radialGradient id="glow" cx="0.18" cy="0" r="0.9"><stop offset="0" stop-color="#fff" stop-opacity="0.07"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
 <filter id="pshadow" x="-10%" y="-20%" width="120%" height="150%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.55"/></filter>
 <clipPath id="pclip"><rect {box}/></clipPath>
 <linearGradient id="tint" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a2d33" stop-opacity="0.80"/><stop offset="1" stop-color="#0c0d10" stop-opacity="0.88"/></linearGradient>
 <linearGradient id="pborder" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.42"/><stop offset="0.4" stop-color="#fff" stop-opacity="0.08"/><stop offset="1" stop-color="#fff" stop-opacity="0.18"/></linearGradient>
 <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.07"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-{spheres}
 {fdefs}
 {rim_defs}
 </defs>
-<use href="#sph"/>
 <rect {box} fill="#0d0e11" fill-opacity="0.55" filter="url(#pshadow)"/>
 <g clip-path="url(#pclip)">
-<use href="#sph" filter="url(#frost)" opacity="0.75"/>
 <rect {box} fill="url(#tint)"/>
+<rect {box} fill="url(#glow)"/>
 <rect x="{px}" y="{py}" width="260" height="{ph}" fill="url(#sheen)" class="sweep" transform="skewX(-18)"/>
 </g>
 <rect x="{px + 0.6}" y="{py + 0.6}" width="{pw - 1.2}" height="{ph - 1.2}" rx="{pr - 0.6}" fill="none" stroke="url(#pborder)" stroke-width="1.2"/>
