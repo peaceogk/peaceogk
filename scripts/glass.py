@@ -10,6 +10,9 @@ import math
 # franjas do brilho: (cor, atraso em fração da volta, espessura do traço)
 SILVER = [("#c77dff", 0.045, 2.0), ("#ff9a5c", 0.025, 2.2), ("#5ad1ff", -0.025, 2.2), ("#ffffff", 0.0, 1.8)]
 IRIDESCENT = ["#ff8a8a", "#ffd27a", "#9dffb0", "#7ad7ff", "#b69bff", "#ff8a8a"]
+# vidro neutro (branco e prata), sem franjas coloridas
+GLASS_SPOTS = [("#7d8086", 0.045, 2.0), ("#b9bcc1", 0.025, 2.2), ("#dfe1e4", -0.025, 2.2), ("#ffffff", 0.0, 1.8)]
+GLASS_RING = ["#5c5f64", "#e9eaec", "#7a7d82", "#c4c6ca", "#5c5f64", "#5c5f64"]
 
 BLOOM_FILTER = ('<filter id="bloom" x="-30%" y="-60%" width="160%" height="220%">'
                 '<feGaussianBlur stdDeviation="3"/></filter>')
@@ -43,7 +46,7 @@ def rim_points(x, y, w, h, r, n=56):
 
 
 def liquid_rim(pid: str, x, y, w, h, r, lap: float = 9.0, phase: float = 0.0,
-               spots=None, spot_r: float = 40, iridescent: float = 0.32,
+               spots=None, spot_r: float = 40, iridescent: float = 0.32, ring=None,
                base: str = "#ffffff", base_opacity: float = 0.14) -> tuple[str, str]:
     """Devolve (defs, desenho) do brilho na borda.
     lap   = segundos por volta (maior = mais lento)
@@ -58,8 +61,9 @@ def liquid_rim(pid: str, x, y, w, h, r, lap: float = 9.0, phase: float = 0.0,
 
     # anel iridescente bem suave girando devagar (o "metal líquido" de fundo)
     if iridescent:
-        stops = "".join(f'<stop offset="{i / (len(IRIDESCENT) - 1):.2f}" stop-color="{c}"/>'
-                        for i, c in enumerate(IRIDESCENT))
+        ring = ring or IRIDESCENT
+        stops = "".join(f'<stop offset="{i / (len(ring) - 1):.2f}" stop-color="{c}"/>'
+                        for i, c in enumerate(ring))
         defs.append(f'<linearGradient id="{pid}ir" gradientUnits="userSpaceOnUse" x1="{x:.1f}" y1="{cy:.1f}" '
                     f'x2="{x + w:.1f}" y2="{cy:.1f}">{stops}<animateTransform attributeName="gradientTransform" '
                     f'type="rotate" from="0 {cx:.1f} {cy:.1f}" to="360 {cx:.1f} {cy:.1f}" dur="{lap * 1.7:.1f}s" '
