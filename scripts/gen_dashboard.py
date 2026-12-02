@@ -13,12 +13,18 @@ import math
 from datetime import date, timedelta
 
 import svgkit as K
-from gen_stats import _days, count_up, flame, fmt_date, fmt_range, streaks
+from gen_stats import _days, count_up, fmt_date, fmt_range, streaks
 from svgkit import esc
 
-TEXT = "#ededef"
-LABEL = "#9a9fa7"
-SUB = "#6c7178"
+# paleta Matte Silver + Matte Black
+MATTE = "#242424"
+DARK_SILVER = "#555555"
+MID_SILVER = "#8B8B8B"
+LIGHT_SILVER = "#BDBDBD"
+SOFT_WHITE = "#E3E3E3"
+TEXT = SOFT_WHITE
+LABEL = LIGHT_SILVER
+SUB = MID_SILVER
 GRID = "#ffffff"
 EASE = (0.65, 0.0, 0.35, 1.0)          # cubic-bezier da construção do gráfico
 
@@ -28,40 +34,86 @@ REDUCED = """
 
 
 # ---------------------------------------------------------------------------
-#  Superfície dos cards: cantos amplos, borda delicada e profundidade sutil
+#  Superfície dos cards: vidro fosco escuro, contorno prata e dobra no canto
 # ---------------------------------------------------------------------------
 def card_defs(pfx: str = "c") -> str:
-    return f"""<linearGradient id="{pfx}fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1d21" stop-opacity="0.96"/><stop offset="1" stop-color="#121316" stop-opacity="0.96"/></linearGradient>
-<linearGradient id="{pfx}edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.13"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.05"/><stop offset="1" stop-color="#fff" stop-opacity="0.07"/></linearGradient>
-<radialGradient id="{pfx}lift" cx="0.25" cy="0" r="0.9"><stop offset="0" stop-color="#fff" stop-opacity="0.045"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-<filter id="{pfx}shadow" x="-10%" y="-20%" width="120%" height="150%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity="0.45"/></filter>"""
+    return f"""<linearGradient id="{pfx}fill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2c2c2c" stop-opacity="0.80"/><stop offset="0.55" stop-color="{MATTE}" stop-opacity="0.84"/><stop offset="1" stop-color="#1b1b1b" stop-opacity="0.88"/></linearGradient>
+<linearGradient id="{pfx}band" x1="0" y1="1" x2="1" y2="0"><stop offset="0.30" stop-color="#fff" stop-opacity="0"/><stop offset="0.46" stop-color="#fff" stop-opacity="0.055"/><stop offset="0.52" stop-color="#fff" stop-opacity="0.02"/><stop offset="0.70" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<radialGradient id="{pfx}lift" cx="0.18" cy="0" r="0.85"><stop offset="0" stop-color="#fff" stop-opacity="0.07"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<linearGradient id="{pfx}edge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{SOFT_WHITE}" stop-opacity="0.85"/><stop offset="0.35" stop-color="{LIGHT_SILVER}" stop-opacity="0.32"/><stop offset="0.7" stop-color="{LIGHT_SILVER}" stop-opacity="0.22"/><stop offset="1" stop-color="{SOFT_WHITE}" stop-opacity="0.6"/></linearGradient>
+<linearGradient id="{pfx}flap" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{DARK_SILVER}" stop-opacity="0.55"/><stop offset="0.55" stop-color="{MID_SILVER}" stop-opacity="0.45"/><stop offset="1" stop-color="{SOFT_WHITE}" stop-opacity="0.8"/></linearGradient>
+<linearGradient id="{pfx}curl" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.15"/><stop offset="0.6" stop-color="#fff" stop-opacity="0.95"/><stop offset="1" stop-color="#fff" stop-opacity="0.6"/></linearGradient>
+<filter id="{pfx}shadow" x="-10%" y="-20%" width="120%" height="150%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.5"/></filter>
+<filter id="{pfx}soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.4"/></filter>"""
 
 
-def card(x, y, w, h, r, pfx: str = "c") -> str:
-    return (f'<rect x="{x}" y="{y}" width="{w:.1f}" height="{h}" rx="{r}" fill="url(#{pfx}fill)" filter="url(#{pfx}shadow)"/>'
-            f'<rect x="{x}" y="{y}" width="{w:.1f}" height="{h}" rx="{r}" fill="url(#{pfx}lift)"/>'
-            f'<rect x="{x + 0.5}" y="{y + 0.5}" width="{w - 1:.1f}" height="{h - 1}" rx="{r - 0.5}" fill="none" '
-            f'stroke="url(#{pfx}edge)"/>')
+def card(x, y, w, h, r, pfx: str = "c", fold: float = 30) -> str:
+    """Peça de vidro fosco com a ponta superior direita dobrada (como uma película levantada)."""
+    import math
+    xr, yb = x + w, y + h
+    ax, ay = xr - fold - 7, y                 # onde a dobra começa no topo
+    bx, by = xr, y + fold + 7                 # onde termina na lateral
+    c1, c2 = (xr - fold + 5, y), (xr, y + fold - 5)
+    body = (f"M{x + r} {y} H{ax:.1f} C{c1[0]:.1f} {c1[1]:.1f} {c2[0]:.1f} {c2[1]:.1f} {bx:.1f} {by:.1f} "
+            f"V{yb - r} A{r} {r} 0 0 1 {xr - r} {yb} H{x + r} A{r} {r} 0 0 1 {x} {yb - r} "
+            f"V{y + r} A{r} {r} 0 0 1 {x + r} {y} Z")
+    # a película dobrada: presa na linha da dobra, com a ponta curvando para dentro
+    nx, ny = -1 / math.sqrt(2), 1 / math.sqrt(2)          # para dentro do card
+    dx, dy = 1 / math.sqrt(2), 1 / math.sqrt(2)           # ao longo da dobra
+    mx, my = (ax + bx) / 2, (ay + by) / 2
+    tx, ty = mx + nx * fold * 0.62 + dx * fold * 0.05, my + ny * fold * 0.62 + dy * fold * 0.05
+    k = fold * 0.36
+    flap = (f"M{ax:.1f} {ay:.1f} C{ax + nx * k * 0.6:.1f} {ay + ny * k * 0.9 + 2:.1f} "
+            f"{tx - dx * k:.1f} {ty - dy * k:.1f} {tx:.1f} {ty:.1f} "
+            f"C{tx + dx * k * 0.8:.1f} {ty + dy * k * 0.8:.1f} {bx + nx * k * 0.9 - 2:.1f} {by + ny * k * 0.6:.1f} {bx:.1f} {by:.1f} "
+            f"C{c2[0]:.1f} {c2[1]:.1f} {c1[0]:.1f} {c1[1]:.1f} {ax:.1f} {ay:.1f} Z")
+    curl = (f"M{ax + 1:.1f} {ay + 0.5:.1f} C{ax + nx * k * 0.6:.1f} {ay + ny * k * 0.9 + 2:.1f} "
+            f"{tx - dx * k:.1f} {ty - dy * k:.1f} {tx:.1f} {ty:.1f} "
+            f"C{tx + dx * k * 0.8:.1f} {ty + dy * k * 0.8:.1f} {bx + nx * k * 0.9 - 2:.1f} {by + ny * k * 0.6:.1f} {bx - 0.5:.1f} {by - 1:.1f}")
+    clip_id = f"{pfx}clip{int(x)}_{int(y)}"
+    return (f'<clipPath id="{clip_id}"><path d="{body}"/></clipPath>'
+            f'<path d="{body}" fill="url(#{pfx}fill)" filter="url(#{pfx}shadow)"/>'
+            f'<g clip-path="url(#{clip_id})"><rect x="{x}" y="{y}" width="{w:.1f}" height="{h}" fill="url(#{pfx}lift)"/>'
+            f'<rect x="{x}" y="{y}" width="{w:.1f}" height="{h}" fill="url(#{pfx}band)"/>'
+            f'<path d="{flap}" transform="translate(-2.5 3.5)" fill="#000" fill-opacity="0.55" filter="url(#{pfx}soft)"/></g>'
+            f'<path d="{body}" fill="none" stroke="url(#{pfx}edge)" stroke-width="1.2"/>'
+            f'<path d="{flap}" fill="url(#{pfx}flap)"/>'
+            f'<path d="{curl}" fill="none" stroke="url(#{pfx}curl)" stroke-width="1.1" stroke-linecap="round"/>')
 
 
-def running_total(x, y, events) -> str:
+def running_total(x, y, events, ramp: float = 0.3, step: float = 0.04) -> str:
     """Total que soma as contribuições reais na hora em que a linha passa por cada dia.
-    events = [(segundo, contribuições do dia), ...] em ordem."""
-    out, shown, t_prev = [], 0, 0.0
-    marks = [(0.0, 0)]
-    for t, c in events:
-        target = shown + c
-        steps = min(c, 8)
-        for k in range(1, steps + 1):
-            marks.append((t + 0.3 * k / steps, round(shown + c * k / steps)))
-        shown = target
+    events = [(segundo, contribuições do dia), ...]. Cada dia entra somando em 'ramp' segundos;
+    dias seguidos podem se sobrepor, então o valor é calculado numa linha do tempo única,
+    que só anda para frente (um número visível por vez)."""
+    if not events:
+        return f'<text x="{x:.0f}" y="{y:.0f}" class="v">0</text>'
+
+    def value(t):
+        return round(sum(c * min(max((t - te) / ramp, 0.0), 1.0) for te, c in events))
+
+    t_end = max(te for te, _ in events) + ramp
+    marks, t, last = [(0.0, 0)], min(te for te, _ in events), 0
+    while t <= t_end + step:
+        v = value(t)
+        if v != last:
+            marks.append((round(t, 3), v))
+            last = v
+        t += step
+    total = sum(c for _, c in events)
+    if marks[-1][1] != total:
+        marks.append((round(t_end + step, 3), total))
+
+    out = []
     for i, (t, v) in enumerate(marks):
-        end = f' dur="{(marks[i + 1][0] - t) * 1000:.0f}ms"' if i + 1 < len(marks) else ""
-        vis = "visible" if i == 0 else "hidden"
-        out.append(f'<text x="{x:.0f}" y="{y:.0f}" class="v" visibility="{vis}">{v:,}'
-                   f'<set attributeName="visibility" to="visible" begin="{t * 1000:.0f}ms"{end}/>'
-                   + (f'<set attributeName="visibility" to="hidden" begin="{marks[1][0] * 1000:.0f}ms"/>' if i == 0 and len(marks) > 1 else "")
-                   + '</text>')
+        nxt = marks[i + 1][0] if i + 1 < len(marks) else None
+        if i == 0:
+            hide = f'<set attributeName="visibility" to="hidden" begin="{nxt * 1000:.0f}ms"/>' if nxt else ""
+            out.append(f'<text x="{x:.0f}" y="{y:.0f}" class="v" visibility="visible">{v:,}{hide}</text>')
+            continue
+        dur = f' dur="{(nxt - t) * 1000:.0f}ms"' if nxt is not None else ""
+        out.append(f'<text x="{x:.0f}" y="{y:.0f}" class="v" visibility="hidden">{v:,}'
+                   f'<set attributeName="visibility" to="visible" begin="{t * 1000:.0f}ms"{dur}/></text>')
     return "".join(out)
 
 
@@ -82,46 +134,42 @@ def kpi_svg(cfg: dict, data: dict) -> str:
         items = [
             ("Total Contributions", s["total"], "", f'since {fmt_date(s["first"])}', "all time"),
             ("Current Streak", s["current"], "days" if s["current"] != 1 else "day",
-             fmt_range(s["current_range"], today), "flame"),
+             fmt_range(s["current_range"], today), "current"),
             ("Longest Streak", s["longest"], "days" if s["longest"] != 1 else "day",
              fmt_range(s["longest_range"], today), "best run"),
         ]
     else:
-        items = [("Total Contributions", 0, "", "", "all time"), ("Current Streak", 0, "days", "", "flame"),
+        items = [("Total Contributions", 0, "", "", "all time"), ("Current Streak", 0, "days", "", "current"),
                  ("Longest Streak", 0, "days", "", "best run")]
 
-    parts, fdefs = [], ""
+    parts = []
     for i, (label, value, unit, sub, badge) in enumerate(items):
         x = x0 + i * (cw + gap)
         tx, vy = x + 26, y0 + 86
-        parts.append(card(x, y0, cw, ch, r))
+        parts.append(card(x, y0, cw, ch, r, fold=30))
         parts.append(f'<text x="{tx:.0f}" y="{y0 + 38}" class="lb">{label}</text>')
-        if badge == "flame":
-            fdefs, fb = flame(x + cw - 34, y0 + 44, 22)
-            parts.append(fb)
-        else:
-            parts.append(f'<text x="{x + cw - 24:.0f}" y="{y0 + 38}" class="bd">{badge}</text>')
+        if badge:
+            parts.append(f'<text x="{x + cw - 26:.0f}" y="{y0 + 112}" class="bd">{badge}</text>')
         start = 300 + i * 150
         parts.append(f'<g class="motion">{count_up(tx, vy, value, "v", start, 1200, anchor="start")}</g>')
         parts.append(f'<g class="still">{still_value(tx, vy, value, "v")}</g>')
         if unit:
-            uw = len(f"{value:,}") * 34 * 0.58
+            uw = len(f"{value:,}") * 34 * 0.6
             parts.append(f'<text x="{tx + uw + 8:.0f}" y="{vy}" class="un">{unit}</text>')
         parts.append(f'<text x="{tx:.0f}" y="{y0 + 112}" class="sb">{esc(sub)}</text>')
 
     title = "; ".join(f"{a}: {b} {c}".strip() for a, b, c, _, _ in items)
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-labelledby="kt">
 <title id="kt">{esc(title)}</title>
-<defs><style>
-text{{font-family:{K.SANS_STACK};}}
-.lb{{font-size:15px;fill:{LABEL};}}
-.bd{{font-size:12.5px;fill:{SUB};text-anchor:end;}}
-.v{{font-size:34px;font-weight:600;fill:{TEXT};letter-spacing:-0.5px;}}
-.un{{font-size:15px;fill:{LABEL};}}
-.sb{{font-size:13px;fill:{SUB};}}{REDUCED}
+<defs><style>{K.jakarta_faces()}
+text{{font-family:{K.JAKARTA};}}
+.lb{{font-size:15px;font-weight:300;fill:{LABEL};letter-spacing:0.1px;}}
+.bd{{font-size:12.5px;font-weight:300;fill:{SUB};text-anchor:end;}}
+.v{{font-size:34px;font-weight:500;fill:{TEXT};letter-spacing:-0.6px;}}
+.un{{font-size:15px;font-weight:300;fill:{LABEL};}}
+.sb{{font-size:13px;font-weight:400;fill:{SUB};}}{REDUCED}
 </style>
 {card_defs()}
-{fdefs}
 </defs>
 {"".join(parts)}
 </svg>
@@ -303,8 +351,8 @@ def chart_svg(cfg: dict, data: dict) -> str:
         bx = xs[i] + 16 if right else xs[i] - 16 - tw
         by = max(T - 34, min(ys[i] - th - 14, B - th - 8))
         word = "contribution" if c == 1 else "contributions"
-        return (f'<g><rect x="{bx:.1f}" y="{by:.1f}" width="{tw}" height="{th}" rx="12" fill="#202226" '
-                f'fill-opacity="0.97" stroke="#fff" stroke-opacity="0.08" filter="url(#tip)"/>'
+        return (f'<g><rect x="{bx:.1f}" y="{by:.1f}" width="{tw}" height="{th}" rx="12" fill="{MATTE}" '
+                f'fill-opacity="0.96" stroke="{LIGHT_SILVER}" stroke-opacity="0.35" filter="url(#tip)"/>'
                 f'<text x="{bx + 14:.1f}" y="{by + 23:.1f}" class="tt1">{d.strftime("%a")}, {fmt_date(d, False)}</text>'
                 f'<circle cx="{bx + 18:.1f}" cy="{by + 42:.1f}" r="4" fill="{TEXT}"/>'
                 f'<text x="{bx + 30:.1f}" y="{by + 46.5:.1f}" class="tt2">{c:,} {word}</text></g>')
@@ -314,7 +362,7 @@ def chart_svg(cfg: dict, data: dict) -> str:
         label = fmt_date(d, False)
         pw = len(label) * 7.6 + 26
         return (f'<g><rect x="{xs[i] - pw / 2:.1f}" y="{B + 12}" width="{pw:.1f}" height="27" rx="13.5" '
-                f'fill="#f2f2f3"/><text x="{xs[i]:.1f}" y="{B + 30}" class="pill" text-anchor="middle">{label}</text></g>')
+                f'fill="{SOFT_WHITE}"/><text x="{xs[i]:.1f}" y="{B + 30}" class="pill" text-anchor="middle">{label}</text></g>')
 
     tips, pills = [], []
     for k, i in enumerate(stops):
@@ -355,21 +403,21 @@ def chart_svg(cfg: dict, data: dict) -> str:
     period = f"{fmt_date(days[0][0], days[0][0].year != days[-1][0].year)} – {fmt_date(days[-1][0])}"
     diff = total - prev_total
     sign = "+" if diff >= 0 else "−"
-    badge_col = accent if diff >= 0 else "#f47174"
+    badge_col = SOFT_WHITE if diff >= 0 else MID_SILVER
     badge = f"{sign}{abs(diff):,} vs previous {ndays} days"
     head_total_y = cy0 + 98
 
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-labelledby="ct">
 <title id="ct">{esc(user)}: {total} contributions from {esc(period)}</title>
-<defs><style>
-text{{font-family:{K.SANS_STACK};}}
-.lb{{font-size:15px;fill:{LABEL};}}
-.v{{font-size:34px;font-weight:600;fill:{TEXT};letter-spacing:-0.5px;}}
-.sb{{font-size:13px;fill:{SUB};}}
-.ax{{font-size:12.5px;fill:{SUB};}}
-.tt1{{font-size:12.5px;fill:{LABEL};}}
-.tt2{{font-size:14.5px;font-weight:600;fill:{TEXT};}}
-.pill{{font-size:12.5px;font-weight:600;fill:#111214;}}
+<defs><style>{K.jakarta_faces()}
+text{{font-family:{K.JAKARTA};}}
+.lb{{font-size:15px;font-weight:300;fill:{LABEL};letter-spacing:0.1px;}}
+.v{{font-size:34px;font-weight:500;fill:{TEXT};letter-spacing:-0.6px;}}
+.sb{{font-size:13px;font-weight:300;fill:{SUB};}}
+.ax{{font-size:12.5px;font-weight:400;fill:{SUB};}}
+.tt1{{font-size:12.5px;font-weight:300;fill:{LABEL};}}
+.tt2{{font-size:14.5px;font-weight:500;fill:{TEXT};}}
+.pill{{font-size:12.5px;font-weight:500;fill:{MATTE};}}
 {REDUCED}
 </style>
 {card_defs()}
@@ -383,19 +431,19 @@ text{{font-family:{K.SANS_STACK};}}
 <clipPath id="reveal"><rect x="{L - 2}" y="{T - 60}" width="0" height="{B - T + 64}">
 <animate attributeName="width" values="{clip_w}" keyTimes="{kt}" dur="{dur}s" begin="{t0}s" fill="freeze"/></rect></clipPath>
 </defs>
-{card(cx0, cy0, cw, chh, cr)}
+{card(cx0, cy0, cw, chh, cr, fold=46)}
 <text x="{cx0 + 32}" y="{cy0 + 46}" class="lb">Contributions over time <tspan fill="{SUB}">· @{esc(user)}</tspan></text>
 <g class="motion">{running_total(cx0 + 32, head_total_y, [(arrive(xs[i]), c) for i, c in enumerate(counts) if c > 0])}</g>
 <g class="still">{still_value(cx0 + 32, head_total_y, total, "v")}</g>
 <text x="{cx0 + 32}" y="{head_total_y + 22}" class="sb">{esc(period)}</text>
-<g opacity="0" class="bdgs"><animate attributeName="opacity" from="0" to="1" begin="{t0 + dur * 0.7:.2f}s" dur="0.8s" fill="freeze"/><circle cx="{cx0 + cw - 32 - len(badge) * 6.6 - 14:.0f}" cy="{cy0 + 42}" r="4.5" fill="{badge_col}"/>
-<text x="{cx0 + cw - 32}" y="{cy0 + 46}" text-anchor="end" style="font-size:13px;fill:{LABEL}"><tspan fill="{badge_col}">{sign}{abs(diff):,}</tspan> vs previous {ndays} days</text></g>
+<g class="bdgs"><animate attributeName="opacity" values="0;0;1" keyTimes="0;{(t0 + dur * 0.7) / (t0 + dur * 0.7 + 0.8):.3f};1" begin="0s" dur="{t0 + dur * 0.7 + 0.8:.2f}s" fill="freeze"/><circle cx="{cx0 + cw - 84 - len(badge) * 5.9 - 12:.0f}" cy="{cy0 + 42}" r="4" fill="{badge_col}"/>
+<text x="{cx0 + cw - 84}" y="{cy0 + 46}" text-anchor="end" style="font-size:13px;font-weight:300;fill:{LABEL}"><tspan style="font-weight:500" fill="{badge_col}">{sign}{abs(diff):,}</tspan> vs previous {ndays} days</text></g>
 {"".join(grid)}{"".join(ylab)}{xlab}
 
 <g class="motion">
 <g clip-path="url(#reveal)" mask="url(#armask)"><path d="{area}" fill="url(#ar)"/></g>
 <path d="{line}" pathLength="100" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="4" filter="url(#glow)" stroke-dasharray="100" stroke-dashoffset="100">{draw_anim}</path>
-<path d="{line}" pathLength="100" fill="none" stroke="#e9e9eb" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="100" stroke-dashoffset="100">{draw_anim}</path>
+<path d="{line}" pathLength="100" fill="none" stroke="{SOFT_WHITE}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="100" stroke-dashoffset="100">{draw_anim}</path>
 <circle r="4" fill="#fff" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.05;0.9;1" dur="{dur}s" begin="{t0}s" fill="freeze"/>
 <animateMotion path="{line}" keyPoints="{motion_pts}" keyTimes="{kt}" calcMode="linear" dur="{dur}s" begin="{t0}s" fill="freeze"/></circle>
 {peak_glow}{"".join(dots)}
@@ -403,7 +451,7 @@ text{{font-family:{K.SANS_STACK};}}
 </g>
 <g class="still">
 <g mask="url(#armask)"><path d="{area}" fill="url(#ar)"/></g>
-<path d="{line}" fill="none" stroke="#e9e9eb" stroke-width="2" stroke-linejoin="round"/>
+<path d="{line}" fill="none" stroke="{SOFT_WHITE}" stroke-width="2" stroke-linejoin="round"/>
 {"".join(dots_still)}
 {cross_still}
 </g>

@@ -55,6 +55,22 @@ def font_faces(weights=(400, 700)) -> str:
     return "".join(css)
 
 
+JAKARTA = "'PJS','Plus Jakarta Sans',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"
+
+
+def jakarta_faces(weights=(300, 400, 500)) -> str:
+    """@font-face com a Plus Jakarta Sans embutida (licença OFL, assets/fonts)."""
+    names = {300: "Light", 400: "Regular", 500: "Medium"}
+    css = []
+    for weight in weights:
+        path = FONT_DIR / f"PlusJakartaSans-{names[weight]}.woff2"
+        if path.exists():
+            b64 = base64.b64encode(path.read_bytes()).decode()
+            css.append("@font-face{font-family:'PJS';font-weight:%d;"
+                       "src:url(data:font/woff2;base64,%s) format('woff2');}" % (weight, b64))
+    return "".join(css)
+
+
 def write(name: str, svg: str) -> None:
     path = ASSETS / name
     path.write_text(svg, encoding="utf-8")
