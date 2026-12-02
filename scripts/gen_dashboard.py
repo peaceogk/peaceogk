@@ -81,24 +81,39 @@ def card(x, y, w, h, r, pfx: str = "c", fold: float = 30) -> str:
             f'<path d="{curl}" fill="none" stroke="url(#{pfx}curl)" stroke-width="1.1" stroke-linecap="round"/>')
 
 
-def running_total(x, y, events) -> str:
+def running_total(x, y, events, ramp: float = 0.3, step: float = 0.04) -> str:
     """Total que soma as contribuições reais na hora em que a linha passa por cada dia.
-    events = [(segundo, contribuições do dia), ...] em ordem."""
-    out, shown, t_prev = [], 0, 0.0
-    marks = [(0.0, 0)]
-    for t, c in events:
-        target = shown + c
-        steps = min(c, 8)
-        for k in range(1, steps + 1):
-            marks.append((t + 0.3 * k / steps, round(shown + c * k / steps)))
-        shown = target
+    events = [(segundo, contribuições do dia), ...]. Cada dia entra somando em 'ramp' segundos;
+    dias seguidos podem se sobrepor, então o valor é calculado numa linha do tempo única,
+    que só anda para frente (um número visível por vez)."""
+    if not events:
+        return f'<text x="{x:.0f}" y="{y:.0f}" class="v">0</text>'
+
+    def value(t):
+        return round(sum(c * min(max((t - te) / ramp, 0.0), 1.0) for te, c in events))
+
+    t_end = max(te for te, _ in events) + ramp
+    marks, t, last = [(0.0, 0)], min(te for te, _ in events), 0
+    while t <= t_end + step:
+        v = value(t)
+        if v != last:
+            marks.append((round(t, 3), v))
+            last = v
+        t += step
+    total = sum(c for _, c in events)
+    if marks[-1][1] != total:
+        marks.append((round(t_end + step, 3), total))
+
+    out = []
     for i, (t, v) in enumerate(marks):
-        end = f' dur="{(marks[i + 1][0] - t) * 1000:.0f}ms"' if i + 1 < len(marks) else ""
-        vis = "visible" if i == 0 else "hidden"
-        out.append(f'<text x="{x:.0f}" y="{y:.0f}" class="v" visibility="{vis}">{v:,}'
-                   f'<set attributeName="visibility" to="visible" begin="{t * 1000:.0f}ms"{end}/>'
-                   + (f'<set attributeName="visibility" to="hidden" begin="{marks[1][0] * 1000:.0f}ms"/>' if i == 0 and len(marks) > 1 else "")
-                   + '</text>')
+        nxt = marks[i + 1][0] if i + 1 < len(marks) else None
+        if i == 0:
+            hide = f'<set attributeName="visibility" to="hidden" begin="{nxt * 1000:.0f}ms"/>' if nxt else ""
+            out.append(f'<text x="{x:.0f}" y="{y:.0f}" class="v" visibility="visible">{v:,}{hide}</text>')
+            continue
+        dur = f' dur="{(nxt - t) * 1000:.0f}ms"' if nxt is not None else ""
+        out.append(f'<text x="{x:.0f}" y="{y:.0f}" class="v" visibility="hidden">{v:,}'
+                   f'<set attributeName="visibility" to="visible" begin="{t * 1000:.0f}ms"{dur}/></text>')
     return "".join(out)
 
 
