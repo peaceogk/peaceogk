@@ -12,7 +12,9 @@ from __future__ import annotations
 import math
 from datetime import date, timedelta
 
+import liquid
 import svgkit as K
+from glass import BLOOM_FILTER
 from gen_stats import _days, count_up, fmt_date, fmt_range, streaks
 from svgkit import esc
 
@@ -31,54 +33,6 @@ EASE = (0.65, 0.0, 0.35, 1.0)          # cubic-bezier da construção do gráfic
 REDUCED = """
 .still{display:none}
 @media (prefers-reduced-motion: reduce){.motion{display:none}.still{display:inline}*{animation:none!important}}"""
-
-
-# ---------------------------------------------------------------------------
-#  Superfície dos cards: vidro fosco escuro, contorno prata e dobra no canto
-# ---------------------------------------------------------------------------
-def card_defs(pfx: str = "c") -> str:
-    return f"""<linearGradient id="{pfx}fill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2c2c2c" stop-opacity="0.80"/><stop offset="0.55" stop-color="{MATTE}" stop-opacity="0.84"/><stop offset="1" stop-color="#1b1b1b" stop-opacity="0.88"/></linearGradient>
-<linearGradient id="{pfx}band" x1="0" y1="1" x2="1" y2="0"><stop offset="0.30" stop-color="#fff" stop-opacity="0"/><stop offset="0.46" stop-color="#fff" stop-opacity="0.055"/><stop offset="0.52" stop-color="#fff" stop-opacity="0.02"/><stop offset="0.70" stop-color="#fff" stop-opacity="0"/></linearGradient>
-<radialGradient id="{pfx}lift" cx="0.18" cy="0" r="0.85"><stop offset="0" stop-color="#fff" stop-opacity="0.07"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-<linearGradient id="{pfx}edge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{SOFT_WHITE}" stop-opacity="0.85"/><stop offset="0.35" stop-color="{LIGHT_SILVER}" stop-opacity="0.32"/><stop offset="0.7" stop-color="{LIGHT_SILVER}" stop-opacity="0.22"/><stop offset="1" stop-color="{SOFT_WHITE}" stop-opacity="0.6"/></linearGradient>
-<linearGradient id="{pfx}flap" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{DARK_SILVER}" stop-opacity="0.55"/><stop offset="0.55" stop-color="{MID_SILVER}" stop-opacity="0.45"/><stop offset="1" stop-color="{SOFT_WHITE}" stop-opacity="0.8"/></linearGradient>
-<linearGradient id="{pfx}curl" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.15"/><stop offset="0.6" stop-color="#fff" stop-opacity="0.95"/><stop offset="1" stop-color="#fff" stop-opacity="0.6"/></linearGradient>
-<filter id="{pfx}shadow" x="-10%" y="-20%" width="120%" height="150%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.5"/></filter>
-<filter id="{pfx}soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.4"/></filter>"""
-
-
-def card(x, y, w, h, r, pfx: str = "c", fold: float = 30) -> str:
-    """Peça de vidro fosco com a ponta superior direita dobrada (como uma película levantada)."""
-    import math
-    xr, yb = x + w, y + h
-    ax, ay = xr - fold - 7, y                 # onde a dobra começa no topo
-    bx, by = xr, y + fold + 7                 # onde termina na lateral
-    c1, c2 = (xr - fold + 5, y), (xr, y + fold - 5)
-    body = (f"M{x + r} {y} H{ax:.1f} C{c1[0]:.1f} {c1[1]:.1f} {c2[0]:.1f} {c2[1]:.1f} {bx:.1f} {by:.1f} "
-            f"V{yb - r} A{r} {r} 0 0 1 {xr - r} {yb} H{x + r} A{r} {r} 0 0 1 {x} {yb - r} "
-            f"V{y + r} A{r} {r} 0 0 1 {x + r} {y} Z")
-    # a película dobrada: presa na linha da dobra, com a ponta curvando para dentro
-    nx, ny = -1 / math.sqrt(2), 1 / math.sqrt(2)          # para dentro do card
-    dx, dy = 1 / math.sqrt(2), 1 / math.sqrt(2)           # ao longo da dobra
-    mx, my = (ax + bx) / 2, (ay + by) / 2
-    tx, ty = mx + nx * fold * 0.62 + dx * fold * 0.05, my + ny * fold * 0.62 + dy * fold * 0.05
-    k = fold * 0.36
-    flap = (f"M{ax:.1f} {ay:.1f} C{ax + nx * k * 0.6:.1f} {ay + ny * k * 0.9 + 2:.1f} "
-            f"{tx - dx * k:.1f} {ty - dy * k:.1f} {tx:.1f} {ty:.1f} "
-            f"C{tx + dx * k * 0.8:.1f} {ty + dy * k * 0.8:.1f} {bx + nx * k * 0.9 - 2:.1f} {by + ny * k * 0.6:.1f} {bx:.1f} {by:.1f} "
-            f"C{c2[0]:.1f} {c2[1]:.1f} {c1[0]:.1f} {c1[1]:.1f} {ax:.1f} {ay:.1f} Z")
-    curl = (f"M{ax + 1:.1f} {ay + 0.5:.1f} C{ax + nx * k * 0.6:.1f} {ay + ny * k * 0.9 + 2:.1f} "
-            f"{tx - dx * k:.1f} {ty - dy * k:.1f} {tx:.1f} {ty:.1f} "
-            f"C{tx + dx * k * 0.8:.1f} {ty + dy * k * 0.8:.1f} {bx + nx * k * 0.9 - 2:.1f} {by + ny * k * 0.6:.1f} {bx - 0.5:.1f} {by - 1:.1f}")
-    clip_id = f"{pfx}clip{int(x)}_{int(y)}"
-    return (f'<clipPath id="{clip_id}"><path d="{body}"/></clipPath>'
-            f'<path d="{body}" fill="url(#{pfx}fill)" filter="url(#{pfx}shadow)"/>'
-            f'<g clip-path="url(#{clip_id})"><rect x="{x}" y="{y}" width="{w:.1f}" height="{h}" fill="url(#{pfx}lift)"/>'
-            f'<rect x="{x}" y="{y}" width="{w:.1f}" height="{h}" fill="url(#{pfx}band)"/>'
-            f'<path d="{flap}" transform="translate(-2.5 3.5)" fill="#000" fill-opacity="0.55" filter="url(#{pfx}soft)"/></g>'
-            f'<path d="{body}" fill="none" stroke="url(#{pfx}edge)" stroke-width="1.2"/>'
-            f'<path d="{flap}" fill="url(#{pfx}flap)"/>'
-            f'<path d="{curl}" fill="none" stroke="url(#{pfx}curl)" stroke-width="1.1" stroke-linecap="round"/>')
 
 
 def running_total(x, y, events, ramp: float = 0.3, step: float = 0.04) -> str:
@@ -124,9 +78,10 @@ def still_value(x, y, value, cls) -> str:
 # ---------------------------------------------------------------------------
 #  Cards de indicadores
 # ---------------------------------------------------------------------------
-def kpi_svg(cfg: dict, data: dict) -> str:
+def kpi_parts(cfg: dict, data: dict, starts=(0.15, 0.3, 0.45)) -> tuple[str, str, str]:
+    """Três cards de indicadores (coordenadas locais 1000 x 156). Devolve (defs, desenho, título)."""
     s = streaks(data)
-    W, H = 1000, 156
+    W = 1000
     gap, x0, y0, ch, r = 18, 10, 8, 128, 26
     cw = (W - 2 * x0 - 2 * gap) / 3
     if s:
@@ -142,38 +97,27 @@ def kpi_svg(cfg: dict, data: dict) -> str:
         items = [("Total Contributions", 0, "", "", "all time"), ("Current Streak", 0, "days", "", "current"),
                  ("Longest Streak", 0, "days", "", "best run")]
 
-    parts = []
+    defs, parts = [], []
     for i, (label, value, unit, sub, badge) in enumerate(items):
         x = x0 + i * (cw + gap)
         tx, vy = x + 26, y0 + 86
-        parts.append(card(x, y0, cw, ch, r, fold=30))
-        parts.append(f'<text x="{tx:.0f}" y="{y0 + 38}" class="lb">{label}</text>')
+        st = starts[i]
+        cdefs, back, front = liquid.card(f"k{i}", x, y0, cw, ch, r, st, seed=i + 3)
+        defs.append(cdefs)
+        open_g, close_g = liquid.appear(st + 1.15)
+        content = [f'<text x="{tx:.0f}" y="{y0 + 38}" class="lb">{label}</text>']
         if badge:
-            parts.append(f'<text x="{x + cw - 26:.0f}" y="{y0 + 112}" class="bd">{badge}</text>')
-        start = 300 + i * 150
-        parts.append(f'<g class="motion">{count_up(tx, vy, value, "v", start, 1200, anchor="start")}</g>')
-        parts.append(f'<g class="still">{still_value(tx, vy, value, "v")}</g>')
+            content.append(f'<text x="{x + cw - 26:.0f}" y="{y0 + 112}" class="bd">{badge}</text>')
+        content.append(f'<g class="motion">{count_up(tx, vy, value, "v", int((st + 1.35) * 1000), 1100, anchor="start")}</g>')
+        content.append(f'<g class="still">{still_value(tx, vy, value, "v")}</g>')
         if unit:
             uw = len(f"{value:,}") * 34 * 0.6
-            parts.append(f'<text x="{tx + uw + 8:.0f}" y="{vy}" class="un">{unit}</text>')
-        parts.append(f'<text x="{tx:.0f}" y="{y0 + 112}" class="sb">{esc(sub)}</text>')
+            content.append(f'<text x="{tx + uw + 8:.0f}" y="{vy}" class="un">{unit}</text>')
+        content.append(f'<text x="{tx:.0f}" y="{y0 + 112}" class="kb">{esc(sub)}</text>')
+        parts.append(back + open_g + "".join(content) + close_g + front)
 
     title = "; ".join(f"{a}: {b} {c}".strip() for a, b, c, _, _ in items)
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-labelledby="kt">
-<title id="kt">{esc(title)}</title>
-<defs><style>{K.jakarta_faces()}
-text{{font-family:{K.JAKARTA};}}
-.lb{{font-size:15px;font-weight:300;fill:{LABEL};letter-spacing:0.1px;}}
-.bd{{font-size:12.5px;font-weight:300;fill:{SUB};text-anchor:end;}}
-.v{{font-size:34px;font-weight:500;fill:{TEXT};letter-spacing:-0.6px;}}
-.un{{font-size:15px;font-weight:300;fill:{LABEL};}}
-.sb{{font-size:13px;font-weight:400;fill:{SUB};}}{REDUCED}
-</style>
-{card_defs()}
-</defs>
-{"".join(parts)}
-</svg>
-"""
+    return "".join(defs), "".join(parts), title
 
 
 # ---------------------------------------------------------------------------
@@ -254,7 +198,8 @@ def nice_axis(v: int) -> tuple[int, int]:
     return top, top // 4
 
 
-def chart_svg(cfg: dict, data: dict) -> str:
+def chart_parts(cfg: dict, data: dict, start: float = 0.55) -> tuple[str, str, str]:
+    """Card do gráfico (coordenadas locais 1000 x 456). Devolve (defs, desenho, título)."""
     accent = cfg.get("cor_destaque", "#7fd1c7")
     user = cfg.get("usuario", "user")
     ndays = int(cfg.get("grafico", {}).get("dias", 31))
@@ -279,7 +224,7 @@ def chart_svg(cfg: dict, data: dict) -> str:
     curve_pts, curve_acc = sample_curve(segs)
 
     # --- construção: a ponta da linha ao longo do tempo (para sincronizar área e pontos)
-    t0, dur = 0.35, 2.4
+    t0, dur = start + 1.75, 2.4                 # a linha começa depois que o card se forma
     samples = 48
     times, tip_x = [], []
     for k in range(samples + 1):
@@ -407,21 +352,9 @@ def chart_svg(cfg: dict, data: dict) -> str:
     badge = f"{sign}{abs(diff):,} vs previous {ndays} days"
     head_total_y = cy0 + 98
 
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-labelledby="ct">
-<title id="ct">{esc(user)}: {total} contributions from {esc(period)}</title>
-<defs><style>{K.jakarta_faces()}
-text{{font-family:{K.JAKARTA};}}
-.lb{{font-size:15px;font-weight:300;fill:{LABEL};letter-spacing:0.1px;}}
-.v{{font-size:34px;font-weight:500;fill:{TEXT};letter-spacing:-0.6px;}}
-.sb{{font-size:13px;font-weight:300;fill:{SUB};}}
-.ax{{font-size:12.5px;font-weight:400;fill:{SUB};}}
-.tt1{{font-size:12.5px;font-weight:300;fill:{LABEL};}}
-.tt2{{font-size:14.5px;font-weight:500;fill:{TEXT};}}
-.pill{{font-size:12.5px;font-weight:500;fill:{MATTE};}}
-{REDUCED}
-</style>
-{card_defs()}
-<linearGradient id="ar" x1="0" y1="{T}" x2="0" y2="{B}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity="0.20"/><stop offset="0.6" stop-color="#fff" stop-opacity="0.05"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    cdefs, back, front = liquid.card("ch", cx0, cy0, cw, chh, cr, start, seed=11)
+    open_g, close_g = liquid.appear(start + 1.25)
+    defs = cdefs + f"""<linearGradient id="ar" x1="0" y1="{T}" x2="0" y2="{B}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity="0.20"/><stop offset="0.6" stop-color="#fff" stop-opacity="0.05"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
 <linearGradient id="arfade" x1="{L}" y1="0" x2="{R}" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity="0.55"/><stop offset="0.06" stop-color="#fff"/><stop offset="0.94" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0.7"/></linearGradient>
 <mask id="armask" maskUnits="userSpaceOnUse" x="{L}" y="{T - 40}" width="{R - L}" height="{B - T + 40}"><rect x="{L}" y="{T - 40}" width="{R - L}" height="{B - T + 40}" fill="url(#arfade)"/></mask>
 <radialGradient id="pk"><stop offset="0" stop-color="#fff" stop-opacity="0.35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
@@ -430,12 +363,11 @@ text{{font-family:{K.JAKARTA};}}
 <filter id="tip" x="-20%" y="-30%" width="140%" height="180%"><feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#000" flood-opacity="0.5"/></filter>
 <clipPath id="reveal"><rect x="{L - 2}" y="{T - 60}" width="0" height="{B - T + 64}">
 <animate attributeName="width" values="{clip_w}" keyTimes="{kt}" dur="{dur}s" begin="{t0}s" fill="freeze"/></rect></clipPath>
-</defs>
-{card(cx0, cy0, cw, chh, cr, fold=46)}
-<text x="{cx0 + 32}" y="{cy0 + 46}" class="lb">Contributions over time <tspan fill="{SUB}">· @{esc(user)}</tspan></text>
+"""
+    body = back + open_g + f"""<text x="{cx0 + 32}" y="{cy0 + 46}" class="lb">Contributions over time <tspan fill="{SUB}">· @{esc(user)}</tspan></text>
 <g class="motion">{running_total(cx0 + 32, head_total_y, [(arrive(xs[i]), c) for i, c in enumerate(counts) if c > 0])}</g>
 <g class="still">{still_value(cx0 + 32, head_total_y, total, "v")}</g>
-<text x="{cx0 + 32}" y="{head_total_y + 22}" class="sb">{esc(period)}</text>
+<text x="{cx0 + 32}" y="{head_total_y + 22}" class="sp">{esc(period)}</text>
 <g class="bdgs"><animate attributeName="opacity" values="0;0;1" keyTimes="0;{(t0 + dur * 0.7) / (t0 + dur * 0.7 + 0.8):.3f};1" begin="0s" dur="{t0 + dur * 0.7 + 0.8:.2f}s" fill="freeze"/><circle cx="{cx0 + cw - 84 - len(badge) * 5.9 - 12:.0f}" cy="{cy0 + 42}" r="4" fill="{badge_col}"/>
 <text x="{cx0 + cw - 84}" y="{cy0 + 46}" text-anchor="end" style="font-size:13px;font-weight:300;fill:{LABEL}"><tspan style="font-weight:500" fill="{badge_col}">{sign}{abs(diff):,}</tspan> vs previous {ndays} days</text></g>
 {"".join(grid)}{"".join(ylab)}{xlab}
@@ -455,5 +387,41 @@ text{{font-family:{K.JAKARTA};}}
 {"".join(dots_still)}
 {cross_still}
 </g>
+""" + close_g + front
+    return defs, body, f"{user}: {total} contributions from {period}"
+
+
+# ---------------------------------------------------------------------------
+#  Seção GitHub Stats completa (fundo + cards + gráfico) numa imagem só
+# ---------------------------------------------------------------------------
+def section_svg(cfg: dict, data: dict) -> str:
+    W, H = 1040, 656
+    kdefs, kbody, ktitle = kpi_parts(cfg, data)
+    cdefs, cbody, ctitle = chart_parts(cfg, data)
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-labelledby="gs">
+<title id="gs">{esc(ktitle)}. {esc(ctitle)}</title>
+<defs><style>{K.jakarta_faces()}
+text{{font-family:{K.JAKARTA};}}
+filter{{color-interpolation-filters:sRGB;}}
+.lb{{font-size:15px;font-weight:300;fill:{LABEL};letter-spacing:0.1px;}}
+.bd{{font-size:12.5px;font-weight:300;fill:{SUB};text-anchor:end;}}
+.v{{font-size:34px;font-weight:500;fill:{TEXT};letter-spacing:-0.6px;}}
+.un{{font-size:15px;font-weight:300;fill:{LABEL};}}
+.kb{{font-size:13px;font-weight:400;fill:{SUB};}}
+.sp{{font-size:13px;font-weight:300;fill:{SUB};}}
+.ax{{font-size:12.5px;font-weight:400;fill:{SUB};}}
+.tt1{{font-size:12.5px;font-weight:300;fill:{LABEL};}}
+.tt2{{font-size:14.5px;font-weight:500;fill:{TEXT};}}
+.pill{{font-size:12.5px;font-weight:500;fill:{MATTE};}}{REDUCED}
+</style>
+{BLOOM_FILTER}
+{liquid.background_defs(W, H)}
+{liquid.COMMON_DEFS}
+{kdefs}
+{cdefs}
+</defs>
+{liquid.background(W, H)}
+<g transform="translate(20 18)">{kbody}</g>
+<g transform="translate(20 176)">{cbody}</g>
 </svg>
 """

@@ -147,13 +147,13 @@ def still_version(svg: str) -> str:
     e já mostrando o estado final."""
     import re
     svg = re.sub(r"<(animate|animateTransform|animateMotion|set)\b[^>]*/>", "", svg)
-    return svg.replace(".still{display:none}", ".motion{display:none}", 1)
+    return svg.replace(".still{display:none}", ".motion{display:none}")
 
 
 def generate(cfg: dict, data: dict) -> None:
     import gen_dashboard as D
-    kpi, chart = D.kpi_svg(cfg, data), D.chart_svg(cfg, data)
-    K.write("stats.svg", kpi)
-    K.write("stats-still.svg", still_version(kpi))
-    K.write("activity.svg", chart)
-    K.write("activity-still.svg", still_version(chart))
+    section = D.section_svg(cfg, data)
+    K.write("stats.svg", section)
+    K.write("stats-still.svg", still_version(section))
+    for old in ("activity.svg", "activity-still.svg"):       # agora fazem parte de stats.svg
+        (K.ASSETS / old).unlink(missing_ok=True)

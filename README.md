@@ -65,14 +65,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="./assets/stats-still.svg" />
-    <img src="./assets/stats.svg" width="100%" alt="Total contributions, current streak and longest streak" />
-  </picture>
-</p>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="./assets/activity-still.svg" />
-    <img src="./assets/activity.svg" width="100%" alt="Contributions over time: daily GitHub contributions for the last 31 days" />
+    <img src="./assets/stats.svg" width="100%" alt="GitHub stats: total contributions, current streak, longest streak and contributions over time" />
   </picture>
 </p>
 
