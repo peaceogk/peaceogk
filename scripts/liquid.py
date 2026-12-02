@@ -32,26 +32,15 @@ def fade_in(start: float, dur: float = 0.6) -> str:
 
 
 # ---------------------------------------------------------------------------
-#  Fundo da seção: vidro fumê escuro, luz ambiente difusa
+#  Luz ambiente que o vidro "enxerga" (só aparece desfocada dentro dos cards)
 # ---------------------------------------------------------------------------
-def background_defs(W: float, H: float) -> str:
-    return f"""<linearGradient id="bgfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#111111"/><stop offset="0.5" stop-color="#0b0b0b"/><stop offset="1" stop-color="#0e0e0e"/></linearGradient>
-<radialGradient id="amb"><stop offset="0" stop-color="#fff" stop-opacity="0.075"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-<linearGradient id="bgedge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.10"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.03"/><stop offset="1" stop-color="#fff" stop-opacity="0.06"/></linearGradient>
+def ambient_defs(W: float, H: float) -> str:
+    return f"""<radialGradient id="amb"><stop offset="0" stop-color="#fff" stop-opacity="0.075"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
 <g id="ambient">
 <ellipse cx="{W * 0.16:.0f}" cy="{H * 0.08:.0f}" rx="{W * 0.32:.0f}" ry="{H * 0.36:.0f}" fill="url(#amb)"/>
 <ellipse cx="{W * 0.86:.0f}" cy="{H * 0.55:.0f}" rx="{W * 0.28:.0f}" ry="{H * 0.42:.0f}" fill="url(#amb)" opacity="0.8"/>
 <ellipse cx="{W * 0.42:.0f}" cy="{H * 1.02:.0f}" rx="{W * 0.36:.0f}" ry="{H * 0.3:.0f}" fill="url(#amb)" opacity="0.6"/>
 </g>"""
-
-
-def background(W: float, H: float, r: float = 34) -> str:
-    box = f'x="1" y="1" width="{W - 2}" height="{H - 2}" rx="{r}"'
-    return (f'<g>{fade_in(0.0, 0.5)}'
-            f'<rect {box} fill="url(#bgfill)"/>'
-            f'<clipPath id="bgclip"><rect {box}/></clipPath>'
-            f'<g clip-path="url(#bgclip)"><use href="#ambient"/></g>'
-            f'<rect {box} fill="none" stroke="url(#bgedge)"/></g>')
 
 
 # ---------------------------------------------------------------------------
