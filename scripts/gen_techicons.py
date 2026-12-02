@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 import svgkit as K
-from glass import BLOOM_FILTER, liquid_rim
+from glass import BLOOM_FILTER, GLASS_RING, GLASS_SPOTS, liquid_rim
 from svgkit import esc
 
 LOGOS = json.loads((Path(__file__).parent / "logos.json").read_text(encoding="utf-8"))["logos"]
@@ -47,7 +47,8 @@ def tile(i: int, slug: str, x: float, y: float, lap: float, total: int) -> tuple
     def at(dx, dy):
         return f'transform="translate({lx + dx:.2f} {ly + dy:.2f}) scale({sc:.4f})"'
 
-    rim_defs, rim = liquid_rim(f"t{i}", x, y, S, S, R, lap=lap, phase=i / total * 0.6, spot_r=34)
+    rim_defs, rim = liquid_rim(f"t{i}", x, y, S, S, R, lap=lap, phase=i / total * 0.6, spot_r=34,
+                               spots=GLASS_SPOTS, ring=GLASS_RING, base="#d9dbde", base_opacity=0.2)
     body = f"""<g>
 <rect x="{x}" y="{y}" width="{S}" height="{S}" rx="{R:.1f}" fill="url(#tb)" filter="url(#tileShadow)"/>
 <rect x="{x + 4}" y="{y + 4}" width="{S - 8}" height="{S - 8}" rx="{R - 3:.1f}" fill="url(#tface)"/>
