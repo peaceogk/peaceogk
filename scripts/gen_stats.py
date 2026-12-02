@@ -125,7 +125,7 @@ def count_up(x: float, y: float, value: int, cls: str, start_ms: int = 250, dur_
     anc = f' text-anchor="{anchor}"' if anchor else ""
     if value <= 0:
         return f'<text x="{x:.0f}" y="{y:.0f}" class="{cls}"{anc}>{value}</text>'
-    steps = min(value, 22)
+    steps = max(1, min(value, round(dur_ms * 60 / 1000)))   # até 60 atualizações por segundo
     vals, last = [], None
     for k in range(steps + 1):
         t = k / steps

@@ -35,7 +35,7 @@ REDUCED = """
 @media (prefers-reduced-motion: reduce){.motion{display:none}.still{display:inline}*{animation:none!important}}"""
 
 
-def running_total(x, y, events, ramp: float = 0.3, step: float = 0.04) -> str:
+def running_total(x, y, events, ramp: float = 0.3, step: float = 1 / 60) -> str:
     """Total que soma as contribuições reais na hora em que a linha passa por cada dia.
     events = [(segundo, contribuições do dia), ...]. Cada dia entra somando em 'ramp' segundos;
     dias seguidos podem se sobrepor, então o valor é calculado numa linha do tempo única,
@@ -395,7 +395,7 @@ def chart_parts(cfg: dict, data: dict, start: float = 0.55) -> tuple[str, str, s
 #  Seção GitHub Stats completa (fundo + cards + gráfico) numa imagem só
 # ---------------------------------------------------------------------------
 def section_svg(cfg: dict, data: dict) -> str:
-    W, H = 1040, 656
+    W, H = 1040, 660                            # só os cards, sem painel de fundo
     kdefs, kbody, ktitle = kpi_parts(cfg, data)
     cdefs, cbody, ctitle = chart_parts(cfg, data)
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-labelledby="gs">
@@ -415,13 +415,12 @@ filter{{color-interpolation-filters:sRGB;}}
 .pill{{font-size:12.5px;font-weight:500;fill:{MATTE};}}{REDUCED}
 </style>
 {BLOOM_FILTER}
-{liquid.background_defs(W, H)}
+{liquid.ambient_defs(W, H)}
 {liquid.COMMON_DEFS}
 {kdefs}
 {cdefs}
 </defs>
-{liquid.background(W, H)}
-<g transform="translate(20 18)">{kbody}</g>
-<g transform="translate(20 176)">{cbody}</g>
+<g transform="translate(20 12)">{kbody}</g>
+<g transform="translate(20 170)">{cbody}</g>
 </svg>
 """
