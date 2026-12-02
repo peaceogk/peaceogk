@@ -27,7 +27,7 @@ FRAMES_DIR = Path(sys.argv[1]) if len(sys.argv) > 1 else None
 CELL = 7
 COLS, ROWS = 140, 56
 W, H = COLS * CELL, ROWS * CELL            # 980 x 392
-FPS = 15
+FPS = 24
 
 CROP = (780, 480)                          # canto do recorte das mãos na pintura
 HANDS_VIEW = (206, 96, 906, 376)           # janela das mãos (coords do recorte), proporção 2.5
@@ -35,7 +35,7 @@ WIDE_VIEW = (40 - 780, 194 - 480, 2640 - 780, 1234 - 480)   # pintura aberta (co
 CONTACT = (556, 246)                       # ponto entre os dedos (coords do recorte)
 
 BG = (13, 17, 23)
-GRID = (22, 26, 33)
+GRID = (40, 46, 56)          # pontinho apagado de fundo em cada célula
 WHITE = (242, 242, 240)
 LGRAY = (196, 198, 200)
 GRAY = (146, 148, 152)
@@ -86,7 +86,7 @@ def tile(kind, color):
     if kind == "sq":
         d.rectangle((0, 0, CELL - 2, CELL - 2), fill=color)
     elif kind == "grid":
-        d.rectangle((1, 1, CELL - 3, CELL - 3), fill=color)
+        d.point((CELL // 2 - 1, CELL // 2 - 1), fill=color)
     elif kind == "dot":
         d.rectangle((2, 2, 3, 3), fill=color)
     else:
@@ -120,8 +120,8 @@ def sample(img: Image.Image, view, size=(COLS, ROWS)):
     return np.asarray(img.resize(size, Image.BOX, box=tuple(view))).astype(float)
 
 
-def hands_layers(offset):
-    """Compõe as duas mãos deslocadas (Adão -offset, Deus +offset)."""
+def hands_layers(offset, view=HANDS_VIEW):
+    """Compõe as duas mãos deslocadas (Adão -offset, Deus +offset) e amostra na janela 'view'."""
     L = Image.new("L", crop.size, 0)
     A = Image.new("L", crop.size, 0)
     ID = Image.new("L", crop.size, 0)
@@ -131,32 +131,38 @@ def hands_layers(offset):
         L.paste(shifted_l, (0, 0), shifted_m)
         A.paste(shifted_m, (0, 0), shifted_m)
         ID.paste(Image.new("L", crop.size, ident), (0, 0), shifted_m)
-    cov = sample(A, HANDS_VIEW) / 255
-    lum_s = sample(L, HANDS_VIEW) / 255
+    cov = sample(A, view) / 255
+    lum_s = sample(L, view) / 255
     lum_s = np.where(cov > 0.01, lum_s / np.maximum(cov, 1e-3), 0)
-    ident = np.asarray(ID.transform((COLS, ROWS), Image.EXTENT, HANDS_VIEW, Image.NEAREST))
+    ident = np.asarray(ID.transform((COLS, ROWS), Image.EXTENT, tuple(view), Image.NEAREST))
     return cov, np.clip(lum_s, 0, 1), ident
 
 
-def hand_cell(cov, L, hx, hy):
-    """Escolhe o desenho de uma célula da mão pela luz daquele ponto."""
+# escala de brilho -> desenho da célula (do mais claro ao mais escuro), como no vídeo
+RAMP = [
+    (0.86, "sq", WHITE),
+    (0.75, "0", WHITE),
+    (0.66, "X", (228, 229, 231)),
+    (0.57, "1", (205, 207, 210)),
+    (0.49, ">", (172, 175, 180)),
+    (0.445, "sq", BLUE),
+    (0.36, "$", (142, 145, 150)),
+    (0.27, "1", (112, 115, 121)),
+    (0.0, ".", (92, 95, 100)),
+]
+
+
+def hand_cell(cov, L, hx=0, hy=0):
+    """Escolhe o desenho de uma célula da mão pela luz daquele ponto (sempre a mesma regra)."""
     if cov < 0.33:
         return None
-    r = h01(hx, hy)
     edge = cov < 0.6
-    if L >= 0.80 and not edge:
-        return ("sq", WHITE)
-    if L >= 0.68:
-        return ("sq", LGRAY) if (r < 0.5 and not edge) else ("0", WHITE)
-    if L >= 0.56:
-        return ("01x"[int(r * 3)], LGRAY)
-    if L >= 0.46:
-        return ("xs>"[int(r * 3)], GRAY)
-    if L >= 0.37:
-        return ("sq", BLUE) if r < 0.22 else (("1", GRAY) if r < 0.65 else ("s", DGRAY))
-    if L >= 0.27:
-        return ("sq", BLUE) if r < 0.12 else (("x" if r < 0.55 else ">"), GRAY if r < 0.4 else DGRAY)
-    return (("s" if r < 0.5 else ":"), DGRAY)
+    for limit, kind, color in RAMP:
+        if L >= limit:
+            if edge and kind == "sq" and color == WHITE:
+                return ("0", WHITE)          # borda fica com caractere, não com bloco cheio
+            return (kind, color)
+    return None
 
 
 # ---------------------------------------------------------------- explosão
@@ -166,7 +172,7 @@ gy, gx = np.mgrid[0:ROWS, 0:COLS]
 dxc, dyc = gx + 0.5 - cx_cell, (gy + 0.5 - cy_cell) * 1.0
 dist = np.sqrt(dxc ** 2 + dyc ** 2)
 ang = np.arctan2(dyc, dxc)
-RAYS = [(rng.uniform(0, 2 * math.pi), rng.uniform(0.018, 0.045), rng.uniform(0.55, 1.3)) for _ in range(22)]
+RAYS = [(rng.uniform(0, 2 * math.pi), rng.uniform(0.02, 0.05), rng.uniform(0.55, 1.3)) for _ in range(26)]
 RAYS += [(a, 0.03, 1.4) for a in (-math.pi / 2, math.pi / 2, -math.pi * 0.62, -math.pi * 0.38)]
 NOISE = np.random.default_rng(9).random((ROWS, COLS))
 NOISE2 = np.random.default_rng(21).random((ROWS, COLS))
@@ -177,24 +183,36 @@ _star = np.zeros_like(dist)
 for a, wdt, ln in RAYS:
     da = np.angle(np.exp(1j * (ang - a)))
     _star = np.maximum(_star, np.exp(-(da / (wdt * 4)) ** 2) * ln)
-STAR = 1 + 0.55 * _star + 0.12 * (NOISE2 - 0.5)
+STAR = 1 + 0.28 * _star + 0.10 * (NOISE2 - 0.5)
 
 
 def explosion_fields(t):
-    """t: 0 (faísca) -> 1 (tela toda branca). Devolve núcleo, raios e brilho (0..1)."""
-    grow = t ** 2.2
-    core_r = 1.2 + 9 * min(t / 0.35, 1) + grow * (MAXD * 1.15)
-    core = np.clip((core_r * STAR - dist) / 3.5, 0, 1)
-    ray = np.zeros_like(dist)
-    reach = 8 + 150 * min(1, t / 0.45)
+    """t: 0 (faísca) -> 1 (tela toda branca).
+    Devolve núcleo (0..1), miolo dos raios, borda dos raios e brilho."""
+    grow = t ** 2.4
+    core_r = 1.0 + 7 * min(t / 0.3, 1) + grow * (MAXD * 1.2)
+    core = np.clip((core_r * STAR - dist) / 3.0, 0, 1)
+    reach = 6 + 170 * min(1, (t / 0.55) ** 1.3)
+    ray_in = np.zeros_like(dist)
+    ray_edge = np.zeros_like(dist)
     for a, wdt, ln in RAYS:
         da = np.angle(np.exp(1j * (ang - a)))
-        width = wdt * (1 + 1.2 * t)
-        along = np.clip((reach * ln - dist) / 14, 0, 1) * np.exp(-dist / (60 + 120 * t))
-        ray = np.maximum(ray, np.exp(-(da / width) ** 2) * along)
-    ray *= 1 - np.clip((t - 0.8) / 0.2, 0, 1)          # raios somem no branco final
-    glow = np.exp(-dist / (5 + 55 * t))
-    return core, ray, glow
+        perp = np.abs(np.sin(da)) * dist                       # distância (em células) até o eixo do raio
+        width = 0.55 + dist * math.tan(wdt * 0.32 * (1 + 0.8 * t))   # feixe fino que abre pouco
+        ahead = (np.cos(da) > 0)
+        along = np.clip((reach * ln - dist) / 10, 0, 1) * ahead
+        ray_in = np.maximum(ray_in, (perp < width * 0.55) * along)
+        ray_edge = np.maximum(ray_edge, ((perp >= width * 0.55) & (perp < width * 1.05)) * along)
+    fade = 1 - np.clip((t - 0.82) / 0.18, 0, 1)                 # raios somem no branco final
+    glow = np.exp(-dist / (4 + 60 * t))
+    return core, ray_in * fade, ray_edge * fade, glow
+
+
+def zoom_view(z):
+    """Janela das mãos aproximada em torno do ponto de contato (o contato fica parado na tela)."""
+    cx, cy = CONTACT
+    x0, y0, x1, y1 = HANDS_VIEW
+    return (cx + (x0 - cx) / z, cy + (y0 - cy) / z, cx + (x1 - cx) / z, cy + (y1 - cy) / z)
 
 
 # ---------------------------------------------------------------- quadros
@@ -218,39 +236,35 @@ def draw_cells(cells):
 
 
 def frame_hands(offset, boom=None):
-    cov, L, ident = hands_layers(offset)
-    sx = (HANDS_VIEW[2] - HANDS_VIEW[0]) / COLS
+    view = HANDS_VIEW if boom is None else zoom_view(1 + 1.6 * boom ** 1.7)
+    cov, L, ident = hands_layers(offset, view)
     cells = {}
     for r in range(ROWS):
         for c in range(COLS):
-            idn = ident[r, c]
-            hx = c + (offset / sx if idn == 1 else -offset / sx if idn == 2 else 0)
-            cell = hand_cell(cov[r, c], L[r, c], round(hx), r)
+            cell = hand_cell(cov[r, c], L[r, c])
             if cell:
                 cells[(c, r)] = cell
     if boom is not None:
-        core, ray, glow = explosion_fields(boom)
+        core, ray_in, ray_edge, glow = explosion_fields(boom)
         for r in range(ROWS):
             for c in range(COLS):
-                k, ry, gl, n = core[r, c], ray[r, c], glow[r, c], NOISE[r, c]
+                k, n, gl = core[r, c], NOISE[r, c], glow[r, c]
                 cur = cells.get((c, r))
                 if k > 0.85:
-                    cells[(c, r)] = ("sq", WHITE if n > 0.03 else (232, 236, 246))
-                elif k > 0.25:
-                    cells[(c, r)] = ("sq", WHITE) if n < k else (("sq", LBLUE) if n < 0.85 else ("sq", YELLOW))
-                elif ry > 0.6:
-                    cells[(c, r)] = ("sq", BLUE if n < 0.7 else LBLUE)
-                elif ry > 0.32:
-                    cells[(c, r)] = ("sq", YELLOW) if n < 0.35 else (("x" if n < 0.7 else "1"), BLUE)
-                elif ry > 0.16:
-                    if n < 0.5:
-                        cells[(c, r)] = ((":" if n < 0.25 else "x"), BLUE)
+                    cells[(c, r)] = ("sq", WHITE if n > 0.05 else (226, 230, 240))
+                elif k > 0.2:
+                    cells[(c, r)] = ("sq", WHITE) if n < k + 0.1 else ("sq", LBLUE if n < 0.8 else YELLOW)
+                elif ray_in[r, c] > 0.5:
+                    cells[(c, r)] = ("sq", BLUE if n < 0.8 else LBLUE)
+                elif ray_edge[r, c] > 0.5:
+                    cells[(c, r)] = ("sq", YELLOW) if n < 0.7 else ("X", YELLOW)
                 elif cur:
                     kind, col = cur
-                    if gl > 0.12 and n < gl * 1.5:
-                        cells[(c, r)] = (kind, YELLOW if col in (WHITE, LGRAY) else BLUE)
-                elif gl > 0.3 and n < (gl - 0.3) * 0.6:
-                    cells[(c, r)] = ((":", BLUE) if n < 0.1 else ("sq", BLUE))
+                    edge = cov[r, c] < 0.7
+                    if gl > 0.1 and (edge or n < gl * 1.3):
+                        cells[(c, r)] = (kind, YELLOW if (edge or col in (WHITE, (228, 229, 231))) else BLUE)
+                elif gl > 0.35 and n < (gl - 0.35) * 0.5:
+                    cells[(c, r)] = ("sq", BLUE)
     return draw_cells(cells)
 
 
@@ -298,51 +312,53 @@ def frame_dissolve(t, offset):
 
 
 def ease(t):
-    return t * t * (3 - 2 * t)
+    """Entrada e saída suaves (senoidal)."""
+    return 0.5 - 0.5 * math.cos(math.pi * t)
 
 
 frames = []
 APART = 92
 # 1) pintura com zoom até as mãos
-for i in range(12):
-    t = ease(i / 11)
+for i in range(22):
+    t = ease(i / 21)
     frames.append(frame_painting(view_lerp(WIDE_VIEW, HANDS_VIEW, t)))
+ZOOM_END = len(frames) - 1
 # 2) pintura -> matriz de pontos
 base = frames[-1]
-for i in range(1, 4):
-    frames.append(Image.blend(base, frame_pixel(0.0), i / 4))
-for i in range(7):
-    frames.append(frame_pixel(i / 6))
+for i in range(1, 5):
+    frames.append(Image.blend(base, frame_pixel(0.0), i / 5))
+for i in range(12):
+    frames.append(frame_pixel(i / 11))
 # 3) fundo dissolve e as mãos se afastam
-for i in range(8):
-    t = i / 7
+for i in range(12):
+    t = i / 11
     frames.append(frame_dissolve(t, APART * ease(t)))
 # 4) mãos paradas um instante
-for i in range(4):
+for i in range(6):
     frames.append(frame_hands(APART))
 # 5) aproximação até encostar
-for i in range(20):
-    t = ease(i / 19)
+for i in range(36):
+    t = ease(i / 35)
     frames.append(frame_hands(APART * (1 - t) - 3 * t))
-# 6) faísca + explosão até a tela branca
-for i in range(18):
-    frames.append(frame_hands(-3, boom=i / 17))
-# 7) tela branca e volta para a pintura
+# 6) faísca + explosão (com zoom) até a tela branca
+for i in range(30):
+    frames.append(frame_hands(-3, boom=i / 29))
+WHITE_AT = len(frames) - 1
+# 7) volta suave da tela branca para a pintura
 white = frames[-1]
-for i in range(3):
-    frames.append(white)
 first = frames[0]
-for i in range(1, 5):
-    frames.append(Image.blend(white, first, i / 5))
+for i in range(1, 9):
+    frames.append(Image.blend(white, first, ease(i / 9)))
 
-durations = [1000 // FPS] * len(frames)
+durations = [round(1000 / FPS)] * len(frames)
 durations[0] = 600          # segura a pintura aberta
-durations[11] = 250         # e o zoom nas mãos
+durations[ZOOM_END] = 220   # e o zoom nas mãos
+durations[WHITE_AT] = 320   # e a tela branca
 if FRAMES_DIR:
     FRAMES_DIR.mkdir(parents=True, exist_ok=True)
     for k, f in enumerate(frames):
         f.save(FRAMES_DIR / f"f{k:03d}.png")
 out = ROOT / "assets" / "banner.webp"
 frames[0].save(out, save_all=True, append_images=frames[1:], duration=durations, loop=0,
-               lossless=False, quality=80, method=6, allow_mixed=True, minimize_size=True, kmax=80)
+               lossless=False, quality=78, method=6, allow_mixed=True, minimize_size=True, kmax=80)
 print(f"· {out.relative_to(ROOT)}: {len(frames)} quadros, {len(frames) / FPS:.1f}s, {out.stat().st_size // 1024} KB")
