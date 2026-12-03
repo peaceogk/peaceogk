@@ -14,7 +14,6 @@ from datetime import date, timedelta
 
 import liquid
 import svgkit as K
-from glass import BLOOM_FILTER
 from gen_stats import _days, count_up, fmt_date, fmt_range, streaks
 from svgkit import esc
 
@@ -78,8 +77,8 @@ def still_value(x, y, value, cls) -> str:
 # ---------------------------------------------------------------------------
 #  Cards de indicadores
 # ---------------------------------------------------------------------------
-def kpi_parts(cfg: dict, data: dict, starts=(0.15, 0.3, 0.45)) -> tuple[str, str, str]:
-    """Três cards de indicadores (coordenadas locais 1000 x 156). Devolve (defs, desenho, título)."""
+def kpi_parts(cfg: dict, data: dict, starts=(0.15, 0.3, 0.45)) -> tuple[str, str, str, str]:
+    """Três cards de indicadores (coordenadas locais 1000 x 156). Devolve (defs, desenho, luz, título)."""
     s = streaks(data)
     W = 1000
     gap, x0, y0, ch, r = 18, 10, 8, 128, 26
@@ -97,13 +96,14 @@ def kpi_parts(cfg: dict, data: dict, starts=(0.15, 0.3, 0.45)) -> tuple[str, str
         items = [("Total Contributions", 0, "", "", "all time"), ("Current Streak", 0, "days", "", "current"),
                  ("Longest Streak", 0, "days", "", "best run")]
 
-    defs, parts = [], []
+    defs, parts, lights = [], [], []
     for i, (label, value, unit, sub, badge) in enumerate(items):
         x = x0 + i * (cw + gap)
         tx, vy = x + 26, y0 + 86
         st = starts[i]
-        cdefs, back, front = liquid.card(f"k{i}", x, y0, cw, ch, r, st, seed=i + 3)
+        cdefs, back, front, light = liquid.card(f"k{i}", x, y0, cw, ch, r, st, position=880 + 25 * i)
         defs.append(cdefs)
+        lights.append(light)
         open_g, close_g = liquid.appear(st + 1.15)
         content = [f'<text x="{tx:.0f}" y="{y0 + 38}" class="lb">{label}</text>']
         if badge:
@@ -117,7 +117,7 @@ def kpi_parts(cfg: dict, data: dict, starts=(0.15, 0.3, 0.45)) -> tuple[str, str
         parts.append(back + open_g + "".join(content) + close_g + front)
 
     title = "; ".join(f"{a}: {b} {c}".strip() for a, b, c, _, _ in items)
-    return "".join(defs), "".join(parts), title
+    return "".join(defs), "".join(parts), "".join(lights), title
 
 
 # ---------------------------------------------------------------------------
@@ -198,8 +198,8 @@ def nice_axis(v: int) -> tuple[int, int]:
     return top, top // 4
 
 
-def chart_parts(cfg: dict, data: dict, start: float = 0.55) -> tuple[str, str, str]:
-    """Card do gráfico (coordenadas locais 1000 x 456). Devolve (defs, desenho, título)."""
+def chart_parts(cfg: dict, data: dict, start: float = 0.55) -> tuple[str, str, str, str]:
+    """Card do gráfico (coordenadas locais 1000 x 456). Devolve (defs, desenho, luz, título)."""
     accent = cfg.get("cor_destaque", "#7fd1c7")
     user = cfg.get("usuario", "user")
     ndays = int(cfg.get("grafico", {}).get("dias", 31))
@@ -296,8 +296,10 @@ def chart_parts(cfg: dict, data: dict, start: float = 0.55) -> tuple[str, str, s
         bx = xs[i] + 16 if right else xs[i] - 16 - tw
         by = max(T - 34, min(ys[i] - th - 14, B - th - 8))
         word = "contribution" if c == 1 else "contributions"
-        return (f'<g><rect x="{bx:.1f}" y="{by:.1f}" width="{tw}" height="{th}" rx="12" fill="{MATTE}" '
-                f'fill-opacity="0.96" stroke="{LIGHT_SILVER}" stroke-opacity="0.35" filter="url(#tip)"/>'
+        shade = "".join(f'<rect x="{bx - k:.1f}" y="{by + 5 - k * 0.4:.1f}" width="{tw + 2 * k}" height="{th + 2 * k}" '
+                        f'rx="{12 + k}" fill="#000" fill-opacity="0.09"/>' for k in (2, 5, 8))
+        return (f'<g>{shade}<rect x="{bx:.1f}" y="{by:.1f}" width="{tw}" height="{th}" rx="12" fill="{MATTE}" '
+                f'fill-opacity="0.96" stroke="{LIGHT_SILVER}" stroke-opacity="0.35"/>'
                 f'<text x="{bx + 14:.1f}" y="{by + 23:.1f}" class="tt1">{d.strftime("%a")}, {fmt_date(d, False)}</text>'
                 f'<circle cx="{bx + 18:.1f}" cy="{by + 42:.1f}" r="4" fill="{TEXT}"/>'
                 f'<text x="{bx + 30:.1f}" y="{by + 46.5:.1f}" class="tt2">{c:,} {word}</text></g>')
@@ -352,15 +354,13 @@ def chart_parts(cfg: dict, data: dict, start: float = 0.55) -> tuple[str, str, s
     badge = f"{sign}{abs(diff):,} vs previous {ndays} days"
     head_total_y = cy0 + 98
 
-    cdefs, back, front = liquid.card("ch", cx0, cy0, cw, chh, cr, start, seed=11)
+    cdefs, back, front, light = liquid.card("ch", cx0, cy0, cw, chh, cr, start, position=870)
     open_g, close_g = liquid.appear(start + 1.25)
     defs = cdefs + f"""<linearGradient id="ar" x1="0" y1="{T}" x2="0" y2="{B}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity="0.20"/><stop offset="0.6" stop-color="#fff" stop-opacity="0.05"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
 <linearGradient id="arfade" x1="{L}" y1="0" x2="{R}" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity="0.55"/><stop offset="0.06" stop-color="#fff"/><stop offset="0.94" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0.7"/></linearGradient>
 <mask id="armask" maskUnits="userSpaceOnUse" x="{L}" y="{T - 40}" width="{R - L}" height="{B - T + 40}"><rect x="{L}" y="{T - 40}" width="{R - L}" height="{B - T + 40}" fill="url(#arfade)"/></mask>
 <radialGradient id="pk"><stop offset="0" stop-color="#fff" stop-opacity="0.35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
 <radialGradient id="halo"><stop offset="0" stop-color="#fff" stop-opacity="0.28"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-<filter id="glow" x="-5%" y="-30%" width="110%" height="160%"><feGaussianBlur stdDeviation="3.5"/></filter>
-<filter id="tip" x="-20%" y="-30%" width="140%" height="180%"><feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#000" flood-opacity="0.5"/></filter>
 <clipPath id="reveal"><rect x="{L - 2}" y="{T - 60}" width="0" height="{B - T + 64}">
 <animate attributeName="width" values="{clip_w}" keyTimes="{kt}" dur="{dur}s" begin="{t0}s" fill="freeze"/></rect></clipPath>
 """
@@ -374,7 +374,8 @@ def chart_parts(cfg: dict, data: dict, start: float = 0.55) -> tuple[str, str, s
 
 <g class="motion">
 <g clip-path="url(#reveal)" mask="url(#armask)"><path d="{area}" fill="url(#ar)"/></g>
-<path d="{line}" pathLength="100" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="4" filter="url(#glow)" stroke-dasharray="100" stroke-dashoffset="100">{draw_anim}</path>
+<path d="{line}" pathLength="100" fill="none" stroke="#fff" stroke-opacity="0.07" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="100" stroke-dashoffset="100">{draw_anim}</path>
+<path d="{line}" pathLength="100" fill="none" stroke="#fff" stroke-opacity="0.12" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="100" stroke-dashoffset="100">{draw_anim}</path>
 <path d="{line}" pathLength="100" fill="none" stroke="{SOFT_WHITE}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="100" stroke-dashoffset="100">{draw_anim}</path>
 <circle r="4" fill="#fff" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.05;0.9;1" dur="{dur}s" begin="{t0}s" fill="freeze"/>
 <animateMotion path="{line}" keyPoints="{motion_pts}" keyTimes="{kt}" calcMode="linear" dur="{dur}s" begin="{t0}s" fill="freeze"/></circle>
@@ -388,7 +389,7 @@ def chart_parts(cfg: dict, data: dict, start: float = 0.55) -> tuple[str, str, s
 {cross_still}
 </g>
 """ + close_g + front
-    return defs, body, f"{user}: {total} contributions from {period}"
+    return defs, body, light, f"{user}: {total} contributions from {period}"
 
 
 # ---------------------------------------------------------------------------
@@ -396,8 +397,9 @@ def chart_parts(cfg: dict, data: dict, start: float = 0.55) -> tuple[str, str, s
 # ---------------------------------------------------------------------------
 def section_svg(cfg: dict, data: dict) -> str:
     W, H = 1040, 660                            # só os cards, sem painel de fundo
-    kdefs, kbody, ktitle = kpi_parts(cfg, data)
-    cdefs, cbody, ctitle = chart_parts(cfg, data)
+    kdefs, kbody, klight, ktitle = kpi_parts(cfg, data)
+    cdefs, cbody, clight, ctitle = chart_parts(cfg, data)
+    light = liquid.light_layer([("translate(20 12)", klight), ("translate(20 170)", clight)])
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-labelledby="gs">
 <title id="gs">{esc(ktitle)}. {esc(ctitle)}</title>
 <defs><style>{K.jakarta_faces()}
@@ -414,7 +416,6 @@ filter{{color-interpolation-filters:sRGB;}}
 .tt2{{font-size:14.5px;font-weight:500;fill:{TEXT};}}
 .pill{{font-size:12.5px;font-weight:500;fill:{MATTE};}}{REDUCED}
 </style>
-{BLOOM_FILTER}
 {liquid.ambient_defs(W, H)}
 {liquid.COMMON_DEFS}
 {kdefs}
@@ -422,5 +423,6 @@ filter{{color-interpolation-filters:sRGB;}}
 </defs>
 <g transform="translate(20 12)">{kbody}</g>
 <g transform="translate(20 170)">{cbody}</g>
+{light}
 </svg>
 """
