@@ -46,14 +46,15 @@ codigo = [
 
 # ---------- Card do terminal ----------
 [card]
-# Gradiente animado do card (título, sublinhado, prompt, cursor e arte ASCII).
-# Deixe a lista vazia [] para voltar à cor_destaque fixa.
-cores_animadas = ["#f7768e", "#7aa2f7", "#bb9af7"]   # vermelho, azul, roxo (tons suaves)
-velocidade_gradiente = 9                              # segundos por volta
-arte_animada = true                                   # dragão 3D girando (assets/ascii-anim.json)
-opacidade_fundo_ascii = 0.85                          # força dos "M" do fundo da animação (0 a 1)
+# Cor de destaque do terminal (título, sublinhado, prompt e cursor).
+# Uma cor = fixa. Várias cores = gradiente animado entre elas.
+cores_animadas = ["#5ec8ef"]                          # azul-ciano do dragão
+velocidade_gradiente = 9                              # segundos por volta (se houver mais de uma cor)
+arte_animada = true                                   # dragão em matriz de pixels (assets/dragon-anim.json)
 fundo_pontinhos = true                                # grade de pontinhos (só na arte parada)
 brilho_silhueta = 0.16                                # preenchimento suave do desenho (0 = sem)
+# Quadradinhos de cor embaixo das infos (estilo neofetch): rampa azul do dragão
+paleta = ["#1a2635", "#1f5585", "#2a78b5", "#3aa8dc", "#5ec8ef", "#86cdee", "#bfe6f7", "#e2f5ff"]
 
 # Frases que o prompt do card "digita" em loop.
 frases = [
@@ -81,7 +82,15 @@ info = [
   ["Contact.GitHub",  "github.com/peaceogk"],
 ]
 
-# Cores da arte ASCII quando cores_animadas está vazio.
+# ---------- Dragão (matriz de pixels) ----------
+# A animação vem de assets/dragon-anim.json, gerado por scripts/dragon/make_dragon.py
+# (lá ficam a pose, as asas e o tempo de cada fase). Aqui: cor e tamanho de cada
+# nível de luz, do fundo (0) ao mais claro (5). Tamanho = lado do quadradinho / célula.
+[dragao]
+cores    = ["#1a2635", "#1f5585", "#2a78b5", "#3aa8dc", "#86cdee", "#e2f5ff"]
+tamanhos = [0.20, 0.38, 0.52, 0.66, 0.78, 0.82]
+
+# Cores da arte ASCII parada (quando arte_animada = false).
 # Para trocar a arte: scripts/ascii_from_image.py
 [arte]
 cor_principal  = "#a6efe4"
