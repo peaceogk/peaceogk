@@ -150,7 +150,7 @@ def art_lines(art, colors, pal, x, top, use_flow: bool) -> str:
 #  Dragão em matriz de pixels (assets/dragon-anim.json, feito por scripts/dragon/)
 # ---------------------------------------------------------------------------
 DRAGON_COLORS = ["#1a2635", "#1f5585", "#2a78b5", "#3aa8dc", "#86cdee", "#e2f5ff"]
-DRAGON_SIZES = [0.0, 0.38, 0.52, 0.66, 0.78, 0.82]      # lado do quadradinho / célula (0 = não desenha)
+DRAGON_SIZES = [0.0, 0.34, 0.40, 0.56, 0.70, 0.74]      # lado do quadradinho / célula (0 = não desenha)
 
 
 def dragon_cell(anim: dict) -> float:
@@ -192,11 +192,17 @@ def dragon_art(anim: dict, x: float, top: float, cell: float, cfg: dict) -> tupl
         defs.append(f'<radialGradient id="dvg" cx="0.5" cy="0.5" r="0.62"><stop offset="0.55" stop-color="#fff"/>'
                     f'<stop offset="1" stop-color="#000"/></radialGradient>'
                     f'<mask id="dv"><rect width="{w:g}" height="{h:g}" fill="url(#dvg)"/></mask>')
+    sil = anim.get("camada_silhueta", False)
+    bands = nlv + (1 if sil else 0)
     used = sorted(set(seq))
     for i in used:
-        defs.append(f'<image id="di{i}" class="px" width="{w:g}" height="{h * nlv:g}" '
+        defs.append(f'<image id="di{i}" class="px" width="{w:g}" height="{h * bands:g}" '
                     f'preserveAspectRatio="none" href="data:image/png;base64,{anim["imagens"][i]}"/>')
-        rects = [f'<rect width="{w:g}" height="{h:g}" fill="{BG}"/>']
+        if sil:
+            defs.append(f'<mask id="dm{i}_s"><use href="#di{i}" y="{-h * nlv:g}"/></mask>')
+            rects = [f'<rect width="{w:g}" height="{h:g}" fill="{BG}" mask="url(#dm{i}_s)"/>']
+        else:
+            rects = [f'<rect width="{w:g}" height="{h:g}" fill="{BG}"/>']
         if grid:
             rects.append(f'<rect width="{w:g}" height="{h:g}" fill="url(#d0)" mask="url(#dv)"/>')
         for lv in range(1, nlv + 1):
@@ -230,8 +236,77 @@ def dragon_art(anim: dict, x: float, top: float, cell: float, cfg: dict) -> tupl
     uses.append(f'<use href="#dq{still}" class="still"/>')
     css.append(".still{opacity:0;}@media (prefers-reduced-motion:reduce){.q{animation:none;opacity:0}.still{opacity:1}}")
     css.append(".px{image-rendering:-webkit-optimize-contrast;image-rendering:crisp-edges;image-rendering:pixelated;}")
-    body = f'<g transform="translate({x:.1f} {top:.1f})">{"".join(uses)}</g>'
-    return "".join(css), "".join(defs), body
+    bg_css, bg_defs, bg_body = pixel_field(cols, rows, cell, cfg) if sil else ("", "", "")
+    body = f'<g transform="translate({x:.1f} {top:.1f})">{bg_body}{"".join(uses)}</g>'
+    return "".join(css) + bg_css, "".join(defs) + bg_defs, body
+
+
+def pixel_field(cols: int, rows: int, cell: float, cfg: dict) -> tuple[str, str, str]:
+    """Fundo do dragão feito dos mesmos pixels quadrados, só que apagado e em movimento:
+    grade escura, colunas de 'chuva' que descem e se apagam aos poucos (o antigo fundo
+    Matrix, sem letras) e pixels que acendem e apagam devagar. Some nas bordas."""
+    import random
+
+    fcfg = cfg.get("fundo_dragao", {})
+    if not fcfg.get("ligado", True):
+        return "", "", ""
+    rnd = random.Random(fcfg.get("semente", 7))      # fixo: o SVG não muda a cada dia
+    grid_col = fcfg.get("cor_grade", "#172a3d")
+    rain_col = fcfg.get("cor_chuva", "#2a6fa8")
+    head_col = fcfg.get("cor_cabeca", "#3aa8dc")
+    n_cols = int(fcfg.get("colunas_chuva", 36))
+    w, h = cols * cell, rows * cell
+
+    def pat(pid, size, col):
+        side = cell * size
+        o = (cell - side) / 2
+        return (f'<pattern id="{pid}" width="{cell:g}" height="{cell:g}" patternUnits="userSpaceOnUse">'
+                f'<rect x="{o:.2f}" y="{o:.2f}" width="{side:.2f}" height="{side:.2f}" fill="{col}"/></pattern>')
+
+    defs = [pat("fg", 0.20, grid_col), pat("fr", 0.30, rain_col), pat("fh", 0.34, head_col),
+            '<linearGradient id="frg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/>'
+            '<stop offset="0.7" stop-color="#fff" stop-opacity="0.45"/><stop offset="0.94" stop-color="#fff" stop-opacity="0.9"/>'
+            '<stop offset="1" stop-color="#fff" stop-opacity="1"/></linearGradient>',
+            '<linearGradient id="fhg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/>'
+            '<stop offset="1" stop-color="#fff" stop-opacity="1"/></linearGradient>',
+            f'<radialGradient id="fvg" cx="0.5" cy="0.5" r="0.66"><stop offset="0.5" stop-color="#fff"/>'
+            f'<stop offset="1" stop-color="#000"/></radialGradient>'
+            f'<mask id="fv"><rect width="{w:g}" height="{h:g}" fill="url(#fvg)"/></mask>']
+    body = [f'<rect width="{w:g}" height="{h:g}" fill="url(#fg)"/>']
+
+    # chuva: cada coluna tem um rastro (gradiente) que desce sobre pixels fixos na grade
+    for k, c in enumerate(sorted(rnd.sample(range(cols), min(n_cols, cols)))):
+        length = rnd.randint(8, 22) * cell
+        dur = rnd.uniform(3.6, 8.0)
+        run = rnd.uniform(0.6, 0.9)                 # parte do ciclo descendo; o resto é pausa
+        begin = -rnd.uniform(0, dur)
+        x0 = c * cell
+        hl = 2.2 * cell                                # "cabeça" mais clara na ponta do rastro
+
+        def anim(top0, top1):
+            return (f'<animate attributeName="y" values="{top0:.1f};{top1:.1f};{top1:.1f}" keyTimes="0;{run:.3f};1" '
+                    f'dur="{dur:.2f}s" begin="{begin:.2f}s" repeatCount="indefinite"/>')
+        defs.append(f'<mask id="fm{k}" maskUnits="userSpaceOnUse" x="{x0:.1f}" y="0" width="{cell:.1f}" height="{h:.1f}">'
+                    f'<rect x="{x0:.1f}" y="{-length:.1f}" width="{cell:.1f}" height="{length:.1f}" fill="url(#frg)">'
+                    f'{anim(-length, h)}</rect></mask>'
+                    f'<mask id="fn{k}" maskUnits="userSpaceOnUse" x="{x0:.1f}" y="0" width="{cell:.1f}" height="{h:.1f}">'
+                    f'<rect x="{x0:.1f}" y="{-hl:.1f}" width="{cell:.1f}" height="{hl:.1f}" fill="url(#fhg)">'
+                    f'{anim(-hl, h + length - hl)}</rect></mask>')
+        body.append(f'<rect x="{x0:.1f}" width="{cell:.1f}" height="{h:.1f}" fill="url(#fr)" mask="url(#fm{k})"/>'
+                    f'<rect x="{x0:.1f}" width="{cell:.1f}" height="{h:.1f}" fill="url(#fh)" mask="url(#fn{k})" opacity="0.7"/>')
+
+    # brilho ambiente: pixels soltos que acendem e apagam devagar, em 4 grupos defasados
+    css = ["@keyframes fw{0%,100%{opacity:0}50%{opacity:1}}"]
+    side = cell * 0.30
+    o = (cell - side) / 2
+    for g in range(4):
+        cells = [(rnd.randrange(cols), rnd.randrange(rows)) for _ in range(22)]
+        d = "".join(f"M{cx * cell + o:.1f} {cy * cell + o:.1f}h{side:.2f}v{side:.2f}h{-side:.2f}z" for cx, cy in cells)
+        dur = 3.2 + g * 0.9
+        body.append(f'<path d="{d}" fill="{rain_col}" class="fw" style="animation:fw {dur:.1f}s ease-in-out {-g * 1.3:.1f}s infinite"/>')
+    css.append(".fw{opacity:0}@media (prefers-reduced-motion:reduce){.fz{display:none}}")
+    grid, moving = body[0], "".join(body[1:])
+    return "".join(css), "".join(defs), f'<g mask="url(#fv)">{grid}<g class="fz">{moving}</g></g>'
 
 
 # ---------------------------------------------------------------------------

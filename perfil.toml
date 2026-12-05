@@ -89,7 +89,17 @@ info = [
 # Fundo com tamanho 0 = fundo escuro e limpo (ex.: 0.2 liga uma grade de pontinhos).
 [dragao]
 cores    = ["#1a2635", "#1f5585", "#2a78b5", "#3aa8dc", "#86cdee", "#e2f5ff"]
-tamanhos = [0.0, 0.38, 0.52, 0.66, 0.78, 0.82]
+tamanhos = [0.0, 0.34, 0.40, 0.56, 0.70, 0.74]
+
+# Fundo animado atrás do dragão: os mesmos pixels quadrados, mais apagados.
+# Grade escura + "chuva" que desce e se apaga (o antigo fundo Matrix, sem letras)
+# + pixels que acendem e apagam devagar. Some suavemente nas bordas.
+[fundo_dragao]
+ligado        = true
+colunas_chuva = 36            # quantas colunas de chuva (de 72)
+cor_grade     = "#172a3d"
+cor_chuva     = "#2a6fa8"
+cor_cabeca    = "#3aa8dc"     # ponta mais clara de cada rastro
 
 # Cores da arte ASCII parada (quando arte_animada = false).
 # Para trocar a arte: scripts/ascii_from_image.py

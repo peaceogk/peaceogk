@@ -12,6 +12,8 @@ Como funciona:
   4. Cada caractere (1:2) vira 2 pixels quadrados empilhados; a linha do meio é
      interpolada entre as linhas vizinhas (contorno mais liso, sem inventar detalhe).
   5. A luz vira 5 níveis: cada nível = um tamanho e um tom de azul no card.
+  6. Uma 6ª faixa guarda a silhueta inteira: no card ela esconde o fundo animado
+     atrás do dragão, para ele ficar na frente.
 
 Saída: assets/dragon-anim.json (mesmo formato que o gen_card.py lê).
 Roda no seu PC:  pip install numpy scipy pillow
@@ -128,7 +130,9 @@ def levels(cell: np.ndarray) -> np.ndarray:
 
 
 def png_levels(lv: np.ndarray, n: int) -> str:
-    stack = np.vstack([(lv == i + 1) for i in range(n)]).astype(np.uint8) * 255
+    """Níveis 1..n empilhados na vertical + no fim a silhueta inteira (para o dragão
+    ficar na frente do fundo animado)."""
+    stack = np.vstack([(lv == i + 1) for i in range(n)] + [lv > 0]).astype(np.uint8) * 255
     img = Image.fromarray(stack, "L").convert("1")
     buf = io.BytesIO()
     img.save(buf, "PNG", optimize=True)
@@ -174,6 +178,7 @@ def main():
         "fonte": f"GIF original do dragão ({len(vals)} quadros), convertido por scripts/dragon/from_gif.py",
         "recorte_caracteres": {"linhas": [int(crop[0]), int(crop[1])], "colunas": [int(crop[2]), int(crop[3])]},
         "colunas": C, "linhas": R, "fps": round(1000 / base), "niveis": len(THRESH),
+        "camada_silhueta": True,   # última faixa de cada imagem = silhueta (fundo atrás do dragão)
         "quadro_parado": 0,
         "imagens": images,
         "sequencia": seq,
