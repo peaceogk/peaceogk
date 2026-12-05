@@ -46,14 +46,15 @@ codigo = [
 
 # ---------- Card do terminal ----------
 [card]
-# Gradiente animado do card (título, sublinhado, prompt, cursor e arte ASCII).
-# Deixe a lista vazia [] para voltar à cor_destaque fixa.
-cores_animadas = ["#f7768e", "#7aa2f7", "#bb9af7"]   # vermelho, azul, roxo (tons suaves)
-velocidade_gradiente = 9                              # segundos por volta
-arte_animada = true                                   # dragão 3D girando (assets/ascii-anim.json)
-opacidade_fundo_ascii = 0.85                          # força dos "M" do fundo da animação (0 a 1)
+# Cor de destaque do terminal (título, sublinhado, prompt e cursor).
+# Uma cor = fixa. Várias cores = gradiente animado entre elas.
+cores_animadas = ["#5ec8ef"]                          # azul-ciano do dragão
+velocidade_gradiente = 9                              # segundos por volta (se houver mais de uma cor)
+arte_animada = true                                   # dragão do GIF original em pixels azuis (assets/dragon-anim.json)
 fundo_pontinhos = true                                # grade de pontinhos (só na arte parada)
 brilho_silhueta = 0.16                                # preenchimento suave do desenho (0 = sem)
+# Quadradinhos de cor embaixo das infos (estilo neofetch): rampa azul do dragão
+paleta = ["#1a2635", "#1f5585", "#2a78b5", "#3aa8dc", "#5ec8ef", "#86cdee", "#bfe6f7", "#e2f5ff"]
 
 # Frases que o prompt do card "digita" em loop.
 frases = [
@@ -81,7 +82,26 @@ info = [
   ["Contact.GitHub",  "github.com/peaceogk"],
 ]
 
-# Cores da arte ASCII quando cores_animadas está vazio.
+# ---------- Dragão (matriz de pixels) ----------
+# É o dragão do GIF original: scripts/dragon/from_gif.py lê os 81 quadros, tira o
+# fundo de "M" e salva assets/dragon-anim.json. Aqui: cor e tamanho de cada nível de
+# luz, do fundo (0) ao mais claro (5). Tamanho = lado do quadradinho / célula.
+# Fundo com tamanho 0 = fundo escuro e limpo (ex.: 0.2 liga uma grade de pontinhos).
+[dragao]
+cores    = ["#1a2635", "#1f5585", "#2a78b5", "#3aa8dc", "#86cdee", "#e2f5ff"]
+tamanhos = [0.0, 0.34, 0.40, 0.56, 0.70, 0.74]
+
+# Fundo animado atrás do dragão: os mesmos pixels quadrados, mais apagados.
+# Grade escura + "chuva" que desce e se apaga (o antigo fundo Matrix, sem letras)
+# + pixels que acendem e apagam devagar. Some suavemente nas bordas.
+[fundo_dragao]
+ligado        = true
+colunas_chuva = 36            # quantas colunas de chuva (de 72)
+cor_grade     = "#172a3d"
+cor_chuva     = "#2a6fa8"
+cor_cabeca    = "#3aa8dc"     # ponta mais clara de cada rastro
+
+# Cores da arte ASCII parada (quando arte_animada = false).
 # Para trocar a arte: scripts/ascii_from_image.py
 [arte]
 cor_principal  = "#a6efe4"
