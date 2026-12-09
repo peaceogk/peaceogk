@@ -52,12 +52,18 @@ animal = "tigre"
 # Uma cor = fixa. Várias cores = gradiente animado entre elas.
 cores_animadas = ["#e4e4e4"]                          # branco-gelo, como a pelagem do tigre
 velocidade_gradiente = 9                              # segundos por volta (se houver mais de uma cor)
-cor_cursor = "#ff5a36"                                # o laranja dos olhos do tigre, só no cursor
+cor_cursor = "#e4e4e4"                                # cursor do prompt
+# Cores do terminal: tudo preto e cinza neutro (sem o azul do GitHub), como o tigre
+cor_fundo  = "#000000"
+cor_barra  = "#121212"                                # barra de título
+cor_borda  = "#2a2a2a"
+cor_texto  = "#ededed"                                # chaves (Name, Role...)
+cor_texto2 = "#9a9a9a"                                # valores e texto apagado
 arte_animada = true                                   # animal animado (false = arte ASCII parada)
 fundo_pontinhos = true                                # grade de pontinhos (só na arte parada)
 brilho_silhueta = 0.16                                # preenchimento suave do desenho (0 = sem)
-# Quadradinhos embaixo das infos (estilo neofetch): tons do tigre, do preto ao branco + laranja
-paleta = ["#111111", "#2b2b2b", "#4a4a4a", "#6f6f6f", "#9a9a9a", "#c8c8c8", "#f2f2f2", "#ff5a36"]
+# Quadradinhos embaixo das infos (estilo neofetch): tons do tigre, do preto ao branco
+paleta = ["#1a1a1a", "#2e2e2e", "#4a4a4a", "#6b6b6b", "#8f8f8f", "#b5b5b5", "#dadada", "#ffffff"]
 
 # Frases que o prompt do card "digita" em loop.
 frases = [
@@ -85,26 +91,15 @@ info = [
   ["Contact.GitHub",  "github.com/peaceogk"],
 ]
 
-# ---------- Tigre (halftone + ASCII) ----------
+# ---------- Tigre (dot matrix + ASCII) ----------
 # A animação vem de assets/tiger-anim.json, feito por scripts/tiger/make_tiger.py
-# (movimento: vídeo do gato correndo; aparência: imagem do tigre branco).
-# Aqui dá para trocar cores e tamanhos sem refazer a animação.
+# (movimento: vídeo da onça correndo; aparência: o tigre de perfil da gravura).
+# Aqui dá para trocar cores e tamanhos sem refazer a animação. O fundo é preto.
 [tigre]
-cores_pontos    = ["#444444", "#727272", "#a8a8a8", "#dcdcdc", "#ffffff"]   # sombra -> luz
-tamanhos_pontos = [0.28, 0.38, 0.50, 0.62, 0.72]                           # diâmetro / célula
-cor_laranja     = "#ff5a36"                                                # olho e boca
-cor_ascii       = "#b4b4b4"                                                # caracteres das listras
-
-# Fundo animado atrás do tigre (dot matrix): grade apagada, nuvens de pontos que
-# passam para a esquerda, pontos que acendem e somem, e a linha do chão correndo.
-[fundo_tigre]
-ligado          = true
-cor_grade       = "#272727"
-cor_nuvem       = "#7c7c7c"
-cor_brilho      = "#c4c4c4"
-cor_chao        = "#c2c2c2"
-segundos_nuvem  = 28          # tempo para as nuvens atravessarem a área
-segundos_chao   = 0.42        # quanto menor, mais rápido o chão passa
+cores_pontos    = ["#4a4a4a", "#787878", "#a9a9a9", "#d9d9d9", "#ffffff"]   # pelo: sombra -> luz
+tamanhos_pontos = [0.36, 0.48, 0.60, 0.72, 0.84]                           # diâmetro / célula
+cor_ascii       = "#9c9c9c"                                                # bordas das listras e bigodes
+cores_chao      = ["#6a6a6a", "#353535", "#9a9a9a", "#f0f0f0"]             # chão, 2ª fileira, marcas, pegadas/poeira
 
 # ---------- Dragão (matriz de pixels) ----------
 # É o dragão do GIF original: scripts/dragon/from_gif.py lê os 81 quadros, tira o
