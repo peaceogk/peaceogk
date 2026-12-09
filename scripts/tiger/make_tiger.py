@@ -5,7 +5,7 @@ Tigre branco correndo para o card do terminal: DOT MATRIX (halftone) + ASCII sel
 Três fontes, cada uma com um papel:
   --corrida  vídeo da onça correndo (render 3D em pontinhos lilás): o MOVIMENTO.
   --tigre    imagem do tigre de perfil (gravura): as LISTRAS do corpo, das patas e da cauda.
-  --cabeca   tigre em pixel art, de perfil: a CABEÇA, copiada pixel por pixel (1 pixel = 1 célula).
+  --cabeca   o tigre branco em fundo preto: a CABEÇA, recortada da imagem (o vermelho vira preto).
 
 Etapas:
   1. Vídeo -> poses. Só o trecho limpo do render entra. O vídeo é 60 fps de um render de ~24 poses
@@ -14,8 +14,8 @@ Etapas:
   2. Chão. As patas apoiadas andam para trás junto com o chão; elas dizem a altura do chão em cada
      pose e a velocidade dele. Cada pose desce/sobe para a pata apoiada pisar sempre na mesma linha.
   3. Aparência. Tronco -> coordenadas (u, v) na gravura (listras verticais acompanham as costas e a
-     barriga); patas e cauda -> faixas ao longo do membro; cabeça -> a da pixel art, copiada como está
-     (só as cores viram tons de branco/cinza/preto) e presa ao focinho do render, que some.
+     barriga); patas e cauda -> faixas ao longo do membro; cabeça -> recortada da imagem do tigre branco
+     (mesmo pincel do corpo), presa ao focinho do render, que some.
   4. Matriz 132 x N. Luz (o sombreado do render dá o volume) -> tamanho e brilho do ponto; listra
      -> sem ponto; ruído fixo por célula -> granulado. ASCII só nas bordas das listras (como os
      traços de uma gravura).
@@ -26,7 +26,7 @@ Saída: assets/tiger-anim.json (lido pelo scripts/gen_card.py, que não precisa 
 
 Precisa: ffmpeg, e  pip install numpy scipy pillow fonttools brotli
 Uso:     python3 scripts/tiger/make_tiger.py --corrida onca.mp4 --tigre tigre-perfil.png \
-             --cabeca tigre-pixel.png [--previa pasta]
+             --cabeca tigre-branco.png [--previa pasta]
 """
 from __future__ import annotations
 
@@ -71,9 +71,13 @@ P_TAIL = ((86, 122), (84, 318))             # cauda pendurada atrás da coxa
 LEG_HALF = 13                               # meia largura usada para ler a pata/cauda
 TEX_U = (0.0, 1.0)                          # trecho do tronco da gravura usado no tronco
 
-# ---------------------------------------------------------------- cabeça (pixel art de perfil)
-# A cabeça é copiada pixel por pixel do tigre em pixel art (--cabeca): 1 pixel = 1 célula.
-HEAD_BOX = (82, 36, 106, 57)                # cabeça + começo do pescoço, em pixels da pixel art
+# ---------------------------------------------------------------- cabeça (tigre branco da imagem preta)
+# A cabeça é recortada da imagem do tigre branco em fundo preto (--cabeca), no mesmo "pincel" do corpo:
+# pelo branco granulado e listras pretas. O vermelho (olhos, nariz, boca) é desprezado: vira preto.
+HEAD_BOX = (712, 440, 946, 744)             # cabeça + começo do pescoço, em px da imagem
+HEAD_CUT = [(712, 640), (712, 744), (792, 744)]   # ombro embaixo à esquerda: fica com o corpo do render
+HEAD_PPC = 13.0                             # px da imagem por célula (cabeça ~ altura do peito)
+HEAD_DARK = 0.35                            # fração escura que vira listra/buraco na célula
 HEAD_SHIFT = (0.0, 0.0)                     # ajuste fino da posição (células)
 HEAD_CUT_ROWS = 6                           # some com o focinho do render até essa altura abaixo do nariz
 
@@ -345,39 +349,41 @@ def body_fields(m, shade, ref: Engraving):
 
 
 def head_sprite(path: Path):
-    """Cabeça copiada da pixel art: (dentro[R,C], tom[R,C] com -1 = preto, focinho (col, lin)).
-    Cores -> tons do tigre branco: preto e o olho continuam pretos, a íris vira um ponto cinza,
-    o creme da cara vira branco e o laranja vira branco/cinza-claro (o tigre do card é branco)."""
-    a = np.asarray(Image.open(path).convert("RGB")).astype(float)
-    H, W = a.shape[:2]
-    size = 1
-    for s in range(2, 41):                             # maior bloco em que cada pixel é uma cor só
-        if H % s or W % s:
-            continue
-        blk = a.reshape(H // s, s, W // s, s, 3)
-        if np.percentile(blk.std(axis=(1, 3)).max(axis=-1), 99) < 15:
-            size = s
-    g = np.median(a.reshape(H // size, size, W // size, size, 3).transpose(0, 2, 1, 3, 4)
-                  .reshape(H // size, W // size, -1, 3), axis=2) / 255
-    border = np.concatenate([g[0], g[-1], g[:, 0], g[:, -1]])
-    bgc = np.median(border, axis=0)
-    fg = np.abs(g - bgc).max(axis=-1) > 0.06
-    fg = largest(fg)                                     # tira o que não é o tigre (a borboleta)
-    rim = fg & ndimage.binary_dilation(~fg)             # pixels do contorno (encostam no fundo)
+    """Cabeça recortada da imagem do tigre branco: (dentro[R,C], tom[R,C] com -1 = preto, focinho (col, lin))."""
+    a = np.asarray(Image.open(path).convert("RGB")).astype(float) / 255
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    red = (r > 0.45) & (r - g > 0.2) & (r - b > 0.15)
+    lum = np.where(red, 0.0, 0.299 * r + 0.587 * g + 0.114 * b)      # vermelho desprezado: vira preto
+    L = ndimage.gaussian_filter(lum, 1.5)
+    fg = ndimage.binary_closing((L > 0.45) | ndimage.binary_dilation(red, iterations=2), iterations=4)
+    fg = ndimage.binary_fill_holes(fg)
     x0, y0, x1, y1 = HEAD_BOX
-    g, fg, rim = g[y0:y1, x0:x1], fg[y0:y1, x0:x1], rim[y0:y1, x0:x1]
-    r, gr, b = g[..., 0], g[..., 1], g[..., 2]
-    lum = 0.299 * r + 0.587 * gr + 0.114 * b
-    # creme -> branco; laranja claro -> cinza-claro; laranja -> cinza (a cara branca se destaca, como na pixel art)
-    tone = np.where(lum >= 0.80, 1.0, np.where(lum >= 0.58, 0.74, 0.56))
-    tone = np.where((gr > r + 0.04) & (gr > b), 0.74, tone)          # íris verde -> ponto claro no olho
-    tone = np.where(g.max(axis=-1) < 0.30, np.where(rim, 0.0, -1.0), tone)   # preto e olho
-    # (o preto do contorno vira ponto bem escuro, senão a orelha e o focinho somem no fundo preto)
-    cols = np.where(fg.any(axis=0))[0]
+    fg, L = fg[y0:y1, x0:x1].copy(), L[y0:y1, x0:x1]
+    cut = Image.new("L", (x1 - x0, y1 - y0), 0)
+    ImageDraw.Draw(cut).polygon([(x - x0, y - y0) for x, y in HEAD_CUT], fill=255)
+    fg &= ~(np.asarray(cut) > 0)
+    fg = largest(fg)
+    dark = ndimage.binary_dilation((L < 0.35) & fg) & fg            # listras finas da cara não somem
+    h, w = fg.shape
+    R, C_ = int(np.ceil(h / HEAD_PPC)), int(np.ceil(w / HEAD_PPC))
+
+    def cells(x):
+        im = Image.fromarray(x.astype(np.float32)).resize((C_ * 8, R * 8), Image.BILINEAR)
+        return np.asarray(im).reshape(R, 8, C_, 8).mean(axis=(1, 3))
+
+    cov = cells(fg.astype(float))
+    dk = cells(dark.astype(float)) / np.maximum(cov, 1e-6)
+    clear = fg & ~dark
+    light = cells(np.where(clear, L, 0)) / np.maximum(cells(clear.astype(float)), 1e-6)
+    inside = cov >= 0.45
+    tone = np.where(dk >= HEAD_DARK, -1.0, np.clip(light * 1.05, 0, 1))
+    rim = inside & ndimage.binary_dilation(~inside) & (tone < 0)
+    tone[rim] = 0.0                     # preto no contorno vira ponto bem escuro: o desenho não perde a forma
+    cols = np.where(inside.any(axis=0))[0]
     xr = cols.max()
-    yr = np.where(fg[:, xr])[0].mean()
-    print(f"· cabeça: pixel art com pixel de {size} px, {fg.shape[1]} x {fg.shape[0]} células")
-    return fg, tone, (float(xr), float(yr))
+    yr = np.where(inside[:, xr])[0].mean()
+    print(f"· cabeça: {C_} x {R} células, recortada da imagem do tigre branco")
+    return inside, tone, (float(xr), float(yr))
 
 
 def nose_tip(m):
@@ -449,7 +455,7 @@ def build_cells(m, shade, ref, box, rows, head, head_pos, dither):
     ch = np.where((ang < 22.5) | (ang >= 157.5), 0, np.where(ang < 67.5, 3, np.where(ang < 112.5, 1, 2)))
     asc[cand] = ch[cand]
 
-    # cabeça do tigre por cima (cópia exata da pixel art); o que sobra do focinho do render some
+    # cabeça do tigre por cima (recortada da imagem); o que sobra do focinho do render some
     hin, htone, (ax, ay) = head
     hx, hy = head_pos
     hr, hc = hin.shape
@@ -469,7 +475,7 @@ def build_cells(m, shade, ref, box, rows, head, head_pos, dither):
             inside[y, x] = True
             asc[y, x] = -1
             t = htone[r_, c_]
-            lv[y, x] = 0 if t < 0 else max(1, sum(t >= th for th in THRESH))
+            lv[y, x] = 0 if t < 0 else max(1, sum(t + 0.05 * dither[y, x] >= th for th in THRESH))
     lv[asc >= 0] = 0
     return lv, asc, inside
 
@@ -609,7 +615,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--corrida", type=Path, required=True, help="vídeo da onça correndo (movimento)")
     ap.add_argument("--tigre", type=Path, required=True, help="imagem do tigre de perfil (listras)")
-    ap.add_argument("--cabeca", type=Path, required=True, help="tigre em pixel art de perfil (a cabeça é copiada dele)")
+    ap.add_argument("--cabeca", type=Path, required=True, help="tigre branco em fundo preto (a cabeça é recortada dele)")
     ap.add_argument("--previa", type=Path, help="salva PNGs de prévia nessa pasta")
     args = ap.parse_args()
 
