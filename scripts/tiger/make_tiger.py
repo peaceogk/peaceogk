@@ -2,9 +2,11 @@
 """
 Tigre branco correndo para o card do terminal: DOT MATRIX (halftone) + ASCII seletivo, só preto e branco.
 
-Duas fontes, cada uma com um papel:
-  --corrida  vídeo da onça correndo (render 3D em pontinhos lilás): o MOVIMENTO.
+Três fontes, cada uma com um papel:
+  --corrida  vídeo da onça correndo (render 3D em pontinhos lilás): o MOVIMENTO, inclusive a cabeça.
   --tigre    imagem do tigre de perfil (gravura): as LISTRAS do corpo, das patas e da cauda.
+  --pixelart tigre em pixel art de perfil: COMPLETA a cabeça do render (orelha, testa, focinho,
+             olho e listras da cara), sem trocar a cabeça.
 
 Etapas:
   1. Vídeo -> poses. Só o trecho limpo do render entra. O vídeo é 60 fps de um render de ~24 poses
@@ -13,8 +15,8 @@ Etapas:
   2. Chão. As patas apoiadas andam para trás junto com o chão; elas dizem a altura do chão em cada
      pose e a velocidade dele. Cada pose desce/sobe para a pata apoiada pisar sempre na mesma linha.
   3. Aparência. Tronco -> coordenadas (u, v) na gravura (listras verticais acompanham as costas e a
-     barriga); patas e cauda -> faixas ao longo do membro. A cabeça é a do próprio render, pintada
-     com o mesmo pincel do corpo e animada junto com ele.
+     barriga); patas e cauda -> faixas ao longo do membro. A cabeça é a do próprio render, animada
+     com o corpo; a pixel art só completa a parte de cima dela, com o brilho do próprio render.
   4. Matriz 132 x N. Luz (o sombreado do render dá o volume) -> tamanho e brilho do ponto; listra
      -> sem ponto; ruído fixo por célula -> granulado. ASCII só nas bordas das listras (como os
      traços de uma gravura).
@@ -24,7 +26,8 @@ Etapas:
 Saída: assets/tiger-anim.json (lido pelo scripts/gen_card.py, que não precisa de nada instalado).
 
 Precisa: ffmpeg, e  pip install numpy scipy pillow fonttools brotli
-Uso:     python3 scripts/tiger/make_tiger.py --corrida onca.mp4 --tigre tigre-perfil.png [--previa pasta]
+Uso:     python3 scripts/tiger/make_tiger.py --corrida onca.mp4 --tigre tigre-perfil.png \
+             --pixelart tigre-pixel.png [--previa pasta]
 """
 from __future__ import annotations
 
@@ -68,6 +71,16 @@ P_FRONT = ((405, 262), (400, 394))          # eixo da pata dianteira
 P_TAIL = ((86, 122), (84, 318))             # cauda pendurada atrás da coxa
 LEG_HALF = 13                               # meia largura usada para ler a pata/cauda
 TEX_U = (0.0, 1.0)                          # trecho do tronco da gravura usado no tronco
+
+# ---------------------------------------------------------------- rosto (pixel art de perfil)
+# A cabeça continua sendo a do render. A pixel art do tigre de perfil (--pixelart) só COMPLETA a parte
+# de cima dela, 1 pixel da arte = 1 célula: orelha, testa e focinho rombudo, olho e listras da cara.
+# O brilho dos pontos continua vindo do sombreado do render (mesmo pincel do corpo).
+FACE_BOX = (86, 37, 105, 49)                # parte de cima da cabeça na pixel art (x0, y0, x1, y1)
+FACE_NOSE_COL = 104                         # última coluna do focinho na arte
+FACE_TOP_ROW = 41                           # topo da cabeça na arte (acima disso é a orelha)
+FACE_EAR_COL = 94                           # coluna da orelha na arte
+
 
 def smoothstep(a, b, x):
     t = np.clip((x - a) / (b - a), 0, 1)
@@ -351,7 +364,7 @@ def to_cells(a, box, rows):
     return np.asarray(crop, np.float32).reshape(rows, 6, C, 6).mean(axis=(1, 3))
 
 
-def build_cells(m, shade, ref, box, rows, dither):
+def build_cells(m, shade, ref, box, rows, dither, face=None):
     stripe, fur, part = body_fields(m, shade, ref)
     cov = to_cells(m.astype(np.float32), box, rows)
     covn = np.maximum(cov, 1e-6)
@@ -377,6 +390,7 @@ def build_cells(m, shade, ref, box, rows, dither):
     for i, th in enumerate(THRESH):
         lv[(val >= th) & inside] = i + 1
     lv[inside & (lv == 0)] = 1
+    fur_lv = lv.copy()                                 # nível do pelo sem as listras
     lv[is_stripe & ~limb & ~edge] = 0                  # listra no corpo: buraco preto
     lv[is_stripe & (limb | edge)] = 1                  # nas patas/cauda/contorno: ponto bem escuro
 
@@ -388,8 +402,80 @@ def build_cells(m, shade, ref, box, rows, dither):
     ch = np.where((ang < 22.5) | (ang >= 157.5), 0, np.where(ang < 67.5, 3, np.where(ang < 112.5, 1, 2)))
     asc[cand] = ch[cand]
 
+    if face is not None:
+        complete_head(lv, asc, inside, fur_lv, m, box, face)
     lv[asc >= 0] = 0
     return lv, asc, inside
+
+
+def face_template(path: Path):
+    """Pixel art -> (dentro, preto, contorno) da parte de cima da cabeça, em pixels da arte."""
+    a = np.asarray(Image.open(path).convert("RGB")).astype(float)
+    H, W = a.shape[:2]
+    size = 1
+    for s in range(2, 41):                             # maior bloco em que cada pixel é uma cor só
+        if H % s or W % s:
+            continue
+        blk = a.reshape(H // s, s, W // s, s, 3)
+        if np.percentile(blk.std(axis=(1, 3)).max(axis=-1), 99) < 15:
+            size = s
+    g = np.median(a.reshape(H // size, size, W // size, size, 3).transpose(0, 2, 1, 3, 4)
+                  .reshape(H // size, W // size, -1, 3), axis=2) / 255
+    bgc = np.median(np.concatenate([g[0], g[-1], g[:, 0], g[:, -1]]), axis=0)
+    fg = largest(np.abs(g - bgc).max(axis=-1) > 0.06)    # só o tigre (sem a borboleta)
+    black = fg & (g.max(axis=-1) < 0.30)
+    rim = fg & ndimage.binary_dilation(~fg)
+    x0, y0, x1, y1 = FACE_BOX
+    return fg[y0:y1, x0:x1], black[y0:y1, x0:x1], rim[y0:y1, x0:x1]
+
+
+def complete_head(lv, asc, inside, fur_lv, m, box, face):
+    """Completa a cabeça do render com a parte de cima da pixel art (1 pixel = 1 célula).
+    Onde a arte tem preto: listra/olho (no contorno, ponto bem escuro). Onde tem pelo: o nível do
+    pelo do render (o mesmo brilho do corpo). Acima do topo da cabeça entra a orelha."""
+    fg, black, rim = face
+    rows = lv.shape[0]
+    x0, y0 = FACE_BOX[0], FACE_BOX[1]
+    nx, ny = nose_tip(m)
+    nc = (nx - box[0]) / PX
+    ec = int(round(nc - (FACE_NOSE_COL - FACE_EAR_COL)))
+    col = inside[:, max(0, ec - 1):ec + 2].any(axis=1)
+    if not col.any():
+        return
+    ox = int(round(nc)) - FACE_NOSE_COL              # célula = pixel da arte + deslocamento
+    oy = int(np.where(col)[0].min()) - FACE_TOP_ROW
+    near = ndimage.distance_transform_edt(~inside, return_distances=False, return_indices=True)
+    for ry in range(fg.shape[0]):
+        for rx in range(fg.shape[1]):
+            if not fg[ry, rx]:
+                continue
+            ay, ax = ry + y0, rx + x0
+            y, x = ay + oy, ax + ox
+            if not (0 <= y < rows and 0 <= x < C):
+                continue
+            asc[y, x] = -1
+            ear = ay < FACE_TOP_ROW
+            src = fur_lv[y, x] if inside[y, x] else fur_lv[near[0][y, x], near[1][y, x]]
+            if ear:
+                lv[y, x] = 2 if not black[ry, rx] else max(4, src)     # orelha: borda clara, miolo escuro
+            elif black[ry, rx]:
+                lv[y, x] = 1 if rim[ry, rx] else 0
+            else:
+                lv[y, x] = max(1, src)
+            inside[y, x] = True
+
+
+def nose_tip(m):
+    """Ponta do focinho do render: o ponto mais à frente na faixa da cabeça."""
+    core = largest(ndimage.binary_opening(m, structure=disk(27)))
+    xr = np.where(core.any(axis=0))[0].max()
+    reg = m.copy()
+    reg[:, :xr - 130] = False
+    top = np.where(reg.any(axis=1))[0].min()
+    band = reg[top:top + 75]
+    by, bx = np.where(band)
+    nx = bx.max()
+    return float(nx), float(by[bx >= nx - 2].mean() + top)
 
 
 # ======================================================================
@@ -527,6 +613,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--corrida", type=Path, required=True, help="vídeo da onça correndo (movimento)")
     ap.add_argument("--tigre", type=Path, required=True, help="imagem do tigre de perfil (listras)")
+    ap.add_argument("--pixelart", type=Path, required=True, help="tigre em pixel art de perfil (completa a cabeça)")
     ap.add_argument("--previa", type=Path, help="salva PNGs de prévia nessa pasta")
     args = ap.parse_args()
 
@@ -554,7 +641,8 @@ def main():
 
     ref = Engraving(args.tigre)
     dither = dither_matrix(rows)
-    cells = [build_cells(m, s, ref, box, rows, dither) for m, s in zip(masks, shades)]
+    face = face_template(args.pixelart)
+    cells = [build_cells(m, s, ref, box, rows, dither, face) for m, s in zip(masks, shades)]
     base, base2, mark, dust = ground_layers(n, rows, ground_row, speed_px / PX, events, stance, box)
 
     images, seq, seen = [], [], {}
