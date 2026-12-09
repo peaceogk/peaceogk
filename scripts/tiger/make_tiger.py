@@ -2,10 +2,9 @@
 """
 Tigre branco correndo para o card do terminal: DOT MATRIX (halftone) + ASCII seletivo, só preto e branco.
 
-Três fontes, cada uma com um papel:
+Duas fontes, cada uma com um papel:
   --corrida  vídeo da onça correndo (render 3D em pontinhos lilás): o MOVIMENTO.
   --tigre    imagem do tigre de perfil (gravura): as LISTRAS do corpo, das patas e da cauda.
-  --cabeca   o tigre branco em fundo preto: a CABEÇA, recortada da imagem (o vermelho vira preto).
 
 Etapas:
   1. Vídeo -> poses. Só o trecho limpo do render entra. O vídeo é 60 fps de um render de ~24 poses
@@ -14,8 +13,8 @@ Etapas:
   2. Chão. As patas apoiadas andam para trás junto com o chão; elas dizem a altura do chão em cada
      pose e a velocidade dele. Cada pose desce/sobe para a pata apoiada pisar sempre na mesma linha.
   3. Aparência. Tronco -> coordenadas (u, v) na gravura (listras verticais acompanham as costas e a
-     barriga); patas e cauda -> faixas ao longo do membro; cabeça -> recortada da imagem do tigre branco
-     (mesmo pincel do corpo), presa ao focinho do render, que some.
+     barriga); patas e cauda -> faixas ao longo do membro. A cabeça é a do próprio render, pintada
+     com o mesmo pincel do corpo e animada junto com ele.
   4. Matriz 132 x N. Luz (o sombreado do render dá o volume) -> tamanho e brilho do ponto; listra
      -> sem ponto; ruído fixo por célula -> granulado. ASCII só nas bordas das listras (como os
      traços de uma gravura).
@@ -25,8 +24,7 @@ Etapas:
 Saída: assets/tiger-anim.json (lido pelo scripts/gen_card.py, que não precisa de nada instalado).
 
 Precisa: ffmpeg, e  pip install numpy scipy pillow fonttools brotli
-Uso:     python3 scripts/tiger/make_tiger.py --corrida onca.mp4 --tigre tigre-perfil.png \
-             --cabeca tigre-branco.png [--previa pasta]
+Uso:     python3 scripts/tiger/make_tiger.py --corrida onca.mp4 --tigre tigre-perfil.png [--previa pasta]
 """
 from __future__ import annotations
 
@@ -70,17 +68,6 @@ P_FRONT = ((405, 262), (400, 394))          # eixo da pata dianteira
 P_TAIL = ((86, 122), (84, 318))             # cauda pendurada atrás da coxa
 LEG_HALF = 13                               # meia largura usada para ler a pata/cauda
 TEX_U = (0.0, 1.0)                          # trecho do tronco da gravura usado no tronco
-
-# ---------------------------------------------------------------- cabeça (tigre branco da imagem preta)
-# A cabeça é recortada da imagem do tigre branco em fundo preto (--cabeca), no mesmo "pincel" do corpo:
-# pelo branco granulado e listras pretas. O vermelho (olhos, nariz, boca) é desprezado: vira preto.
-HEAD_BOX = (712, 440, 946, 744)             # cabeça + começo do pescoço, em px da imagem
-HEAD_CUT = [(712, 640), (712, 744), (792, 744)]   # ombro embaixo à esquerda: fica com o corpo do render
-HEAD_PPC = 13.0                             # px da imagem por célula (cabeça ~ altura do peito)
-HEAD_DARK = 0.35                            # fração escura que vira listra/buraco na célula
-HEAD_SHIFT = (0.0, 0.0)                     # ajuste fino da posição (células)
-HEAD_CUT_ROWS = 6                           # some com o focinho do render até essa altura abaixo do nariz
-
 
 def smoothstep(a, b, x):
     t = np.clip((x - a) / (b - a), 0, 1)
@@ -348,60 +335,6 @@ def body_fields(m, shade, ref: Engraving):
     return stripe * m, fur * m, part
 
 
-def head_sprite(path: Path):
-    """Cabeça recortada da imagem do tigre branco: (dentro[R,C], tom[R,C] com -1 = preto, focinho (col, lin))."""
-    a = np.asarray(Image.open(path).convert("RGB")).astype(float) / 255
-    r, g, b = a[..., 0], a[..., 1], a[..., 2]
-    red = (r > 0.45) & (r - g > 0.2) & (r - b > 0.15)
-    lum = np.where(red, 0.0, 0.299 * r + 0.587 * g + 0.114 * b)      # vermelho desprezado: vira preto
-    L = ndimage.gaussian_filter(lum, 1.5)
-    fg = ndimage.binary_closing((L > 0.45) | ndimage.binary_dilation(red, iterations=2), iterations=4)
-    fg = ndimage.binary_fill_holes(fg)
-    x0, y0, x1, y1 = HEAD_BOX
-    fg, L = fg[y0:y1, x0:x1].copy(), L[y0:y1, x0:x1]
-    cut = Image.new("L", (x1 - x0, y1 - y0), 0)
-    ImageDraw.Draw(cut).polygon([(x - x0, y - y0) for x, y in HEAD_CUT], fill=255)
-    fg &= ~(np.asarray(cut) > 0)
-    fg = largest(fg)
-    dark = ndimage.binary_dilation((L < 0.35) & fg) & fg            # listras finas da cara não somem
-    h, w = fg.shape
-    R, C_ = int(np.ceil(h / HEAD_PPC)), int(np.ceil(w / HEAD_PPC))
-
-    def cells(x):
-        im = Image.fromarray(x.astype(np.float32)).resize((C_ * 8, R * 8), Image.BILINEAR)
-        return np.asarray(im).reshape(R, 8, C_, 8).mean(axis=(1, 3))
-
-    cov = cells(fg.astype(float))
-    dk = cells(dark.astype(float)) / np.maximum(cov, 1e-6)
-    clear = fg & ~dark
-    light = cells(np.where(clear, L, 0)) / np.maximum(cells(clear.astype(float)), 1e-6)
-    inside = cov >= 0.45
-    tone = np.where(dk >= HEAD_DARK, -1.0, np.clip(light * 1.05, 0, 1))
-    rim = inside & ndimage.binary_dilation(~inside) & (tone < 0)
-    tone[rim] = 0.0                     # preto no contorno vira ponto bem escuro: o desenho não perde a forma
-    cols = np.where(inside.any(axis=0))[0]
-    xr = cols.max()
-    yr = np.where(inside[:, xr])[0].mean()
-    print(f"· cabeça: {C_} x {R} células, recortada da imagem do tigre branco")
-    return inside, tone, (float(xr), float(yr))
-
-
-def nose_tip(m):
-    """Ponta do focinho do render: o ponto mais à frente na faixa da cabeça."""
-    core = largest(ndimage.binary_opening(m, structure=disk(27)))
-    xr = np.where(core.any(axis=0))[0].max()
-    reg = m.copy()
-    reg[:, :xr - 130] = False
-    top = np.where(reg.any(axis=1))[0].min()
-    band = reg[top:top + 75]
-    by, bx = np.where(band)
-    nx = bx.max()
-    return float(nx), float(by[bx >= nx - 2].mean() + top)
-
-
-# ======================================================================
-#  4. Matriz
-# ======================================================================
 def dither_matrix(rows):
     rng = np.random.default_rng(5)
     nz = rng.random((rows, C))
@@ -418,7 +351,7 @@ def to_cells(a, box, rows):
     return np.asarray(crop, np.float32).reshape(rows, 6, C, 6).mean(axis=(1, 3))
 
 
-def build_cells(m, shade, ref, box, rows, head, head_pos, dither):
+def build_cells(m, shade, ref, box, rows, dither):
     stripe, fur, part = body_fields(m, shade, ref)
     cov = to_cells(m.astype(np.float32), box, rows)
     covn = np.maximum(cov, 1e-6)
@@ -455,27 +388,6 @@ def build_cells(m, shade, ref, box, rows, head, head_pos, dither):
     ch = np.where((ang < 22.5) | (ang >= 157.5), 0, np.where(ang < 67.5, 3, np.where(ang < 112.5, 1, 2)))
     asc[cand] = ch[cand]
 
-    # cabeça do tigre por cima (recortada da imagem); o que sobra do focinho do render some
-    hin, htone, (ax, ay) = head
-    hx, hy = head_pos
-    hr, hc = hin.shape
-    cut_y1 = min(rows, hy + int(round(ay)) + HEAD_CUT_ROWS)
-    for y in range(max(0, hy), cut_y1):
-        for x in range(max(0, hx + 8), C):
-            r_, c_ = y - hy, x - hx
-            if not (0 <= r_ < hr and 0 <= c_ < hc and hin[r_, c_]):
-                inside[y, x] = False
-                lv[y, x] = 0
-                asc[y, x] = -1
-    for r_ in range(hr):
-        for c_ in range(hc):
-            y, x = hy + r_, hx + c_
-            if not (0 <= y < rows and 0 <= x < C) or not hin[r_, c_]:
-                continue
-            inside[y, x] = True
-            asc[y, x] = -1
-            t = htone[r_, c_]
-            lv[y, x] = 0 if t < 0 else max(1, sum(t + 0.05 * dither[y, x] >= th for th in THRESH))
     lv[asc >= 0] = 0
     return lv, asc, inside
 
@@ -615,7 +527,6 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--corrida", type=Path, required=True, help="vídeo da onça correndo (movimento)")
     ap.add_argument("--tigre", type=Path, required=True, help="imagem do tigre de perfil (listras)")
-    ap.add_argument("--cabeca", type=Path, required=True, help="tigre branco em fundo preto (a cabeça é recortada dele)")
     ap.add_argument("--previa", type=Path, help="salva PNGs de prévia nessa pasta")
     args = ap.parse_args()
 
@@ -632,27 +543,18 @@ def main():
     lo, hi = np.percentile(allv, [5, 96])
     shades = [np.clip((d - lo) / (hi - lo), 0, 1) for d in dens]
 
-    # cabeça: segue a ponta do focinho (suavizada), presa à grade de células
-    head = head_sprite(args.cabeca)
-    hin, _, (mx, my) = head
-    noses = np.array([nose_tip(m) for m in masks])
-    nx, ny = wrap_smooth(noses[:, 0], 0.8), wrap_smooth(noses[:, 1], 0.8)
-
     # caixa: centraliza o animal; o chão fica 1 linha abaixo das patas
     xs_all = np.concatenate([np.where(m.any(axis=0))[0] for m in masks])
     x0 = int(round((xs_all.min() + xs_all.max() + 14 * PX) / 2 - C * PX / 2))
-    top_px = min(min(np.where(m.any(axis=1))[0].min() for m in masks),
-                 float(np.min(ny)) - (my + 1) * PX)
+    top_px = min(np.where(m.any(axis=1))[0].min() for m in masks)
     y0 = int(round(top_px - 2 * PX))
     ground_row = int((G - y0) // PX)                       # a pata apoiada pisa nessa linha
     rows = ground_row + 3
     box = (x0, y0)
-    head_pos = [(int(round((nx[k] - x0) / PX - mx + HEAD_SHIFT[0])),
-                 int(round((ny[k] - y0) / PX - my + HEAD_SHIFT[1]))) for k in range(n)]
 
     ref = Engraving(args.tigre)
     dither = dither_matrix(rows)
-    cells = [build_cells(m, s, ref, box, rows, head, hp, dither) for m, s, hp in zip(masks, shades, head_pos)]
+    cells = [build_cells(m, s, ref, box, rows, dither) for m, s in zip(masks, shades)]
     base, base2, mark, dust = ground_layers(n, rows, ground_row, speed_px / PX, events, stance, box)
 
     images, seq, seen = [], [], {}
