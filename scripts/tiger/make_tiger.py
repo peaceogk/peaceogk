@@ -6,7 +6,7 @@ Três fontes, cada uma com um papel:
   --corrida  vídeo da onça correndo (render 3D em pontinhos lilás): o MOVIMENTO, inclusive a cabeça.
   --tigre    imagem do tigre de perfil (gravura): as LISTRAS do corpo, das patas e da cauda.
   --pixelart tigre em pixel art de perfil: COMPLETA a cabeça do render (orelha, testa, focinho,
-             olho e listras da cara), sem trocar a cabeça.
+             olho, listras da cara e mandíbula), sem trocar a cabeça.
 
 Etapas:
   1. Vídeo -> poses. Só o trecho limpo do render entra. O vídeo é 60 fps de um render de ~24 poses
@@ -73,13 +73,16 @@ LEG_HALF = 13                               # meia largura usada para ler a pata
 TEX_U = (0.0, 1.0)                          # trecho do tronco da gravura usado no tronco
 
 # ---------------------------------------------------------------- rosto (pixel art de perfil)
-# A cabeça continua sendo a do render. A pixel art do tigre de perfil (--pixelart) só COMPLETA a parte
-# de cima dela, 1 pixel da arte = 1 célula: orelha, testa e focinho rombudo, olho e listras da cara.
+# A cabeça continua sendo a do render. A pixel art do tigre de perfil (--pixelart) só COMPLETA ela,
+# 1 pixel da arte = 1 célula: orelha, testa e focinho rombudo, olho, listras da cara e a mandíbula
+# fechada (a boca aberta do render deixava a mandíbula solta, descolada da cabeça).
 # O brilho dos pontos continua vindo do sombreado do render (mesmo pincel do corpo).
-FACE_BOX = (86, 37, 105, 49)                # parte de cima da cabeça na pixel art (x0, y0, x1, y1)
+FACE_BOX = (86, 37, 105, 54)                # cabeça na pixel art, da orelha ao queixo (x0, y0, x1, y1)
 FACE_NOSE_COL = 104                         # última coluna do focinho na arte
 FACE_TOP_ROW = 41                           # topo da cabeça na arte (acima disso é a orelha)
 FACE_EAR_COL = 94                           # coluna da orelha na arte
+FACE_JAW_COL = 93                           # da garganta para a frente, a mandíbula segue a arte
+FACE_JAW_ROWS = 4                           # linhas abaixo do queixo onde some a mandíbula aberta do render
 
 
 def smoothstep(a, b, x):
@@ -463,6 +466,31 @@ def complete_head(lv, asc, inside, fur_lv, m, box, face):
             else:
                 lv[y, x] = max(1, src)
             inside[y, x] = True
+    # frente da cara e mandíbula seguem o contorno da arte: o que o render tem além dele (ponta do
+    # focinho fino, mandíbula aberta pendurada) sai
+    for ry in range(FACE_TOP_ROW - y0, fg.shape[0]):
+        xs = np.where(fg[ry])[0]
+        y = ry + y0 + oy
+        if not len(xs) or not 0 <= y < rows:
+            continue
+        right = xs.max() + x0 + ox
+        for x in range(right + 1, min(C, right + 9)):
+            inside[y, x] = False
+            lv[y, x] = 0
+            asc[y, x] = -1
+    for y in range(fg.shape[0] + y0 + oy, min(rows, fg.shape[0] + y0 + oy + FACE_JAW_ROWS)):
+        for x in range(max(0, FACE_JAW_COL + ox), min(C, FACE_NOSE_COL + ox + 3)):
+            inside[y, x] = False
+            lv[y, x] = 0
+            asc[y, x] = -1
+    # pedacinhos soltos que sobraram na frente da cara
+    lab, n = ndimage.label(inside)
+    for i in range(1, n + 1):
+        ys, xs = np.where(lab == i)
+        if len(ys) < 6 and xs.min() >= x0 + ox:
+            inside[ys, xs] = False
+            lv[ys, xs] = 0
+            asc[ys, xs] = -1
 
 
 def nose_tip(m):
