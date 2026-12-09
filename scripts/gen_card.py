@@ -162,62 +162,96 @@ def dragon_size(anim: dict, cell: float) -> tuple[float, float]:
     return anim["colunas"] * cell, anim["linhas"] * cell
 
 
-def dragon_art(anim: dict, x: float, top: float, cell: float, cfg: dict) -> tuple[str, str, str]:
-    """Dragão em matriz de pixels.
+def anim_layers(anim: dict, cfg: dict) -> list[dict]:
+    """Camadas de cada quadro (uma máscara 1-bit por camada), com cor/tamanho/forma.
 
-    Cada imagem do JSON tem os 5 níveis de luz empilhados (máscaras 1-bit). Cada nível
-    vira quadradinhos de um tamanho e de um tom de azul. Na linha do tempo, um quadro
-    aparece por cima do anterior com fade linear: o navegador interpola na taxa da
-    tela (60 fps ou mais), sem JavaScript. Devolve (css, defs, desenho)."""
+    Tigre: o JSON traz as camadas (pontos redondos em cinza, laranja e caracteres ASCII);
+    [tigre] em perfil.toml pode trocar cores e tamanhos. Dragão: 5 níveis de quadradinhos
+    azuis, configurados em [dragao]."""
+    if "camadas" in anim:
+        tcfg = cfg.get("tigre", {})
+        cores = tcfg.get("cores_pontos")
+        tams = tcfg.get("tamanhos_pontos")
+        out, k = [], 0
+        for lay in anim["camadas"]:
+            lay = dict(lay)
+            if lay["tipo"] == "ponto" and lay.get("nome") == "laranja":
+                lay["cor"] = tcfg.get("cor_laranja", lay["cor"])
+            elif lay["tipo"] == "ponto":
+                if cores and k < len(cores):
+                    lay["cor"] = cores[k]
+                if tams and k < len(tams):
+                    lay["tamanho"] = tams[k]
+                k += 1
+            elif lay["tipo"] == "glifo":
+                lay["cor"] = tcfg.get("cor_ascii", lay["cor"])
+            lay.setdefault("forma", "circulo")
+            out.append(lay)
+        return out
     dcfg = cfg.get("dragao", {})
     colors = dcfg.get("cores", DRAGON_COLORS)
     sizes = dcfg.get("tamanhos", DRAGON_SIZES)
-    cols, rows, nlv = anim["colunas"], anim["linhas"], anim["niveis"]
+    return [{"tipo": "ponto", "forma": "quadrado", "tamanho": sz, "cor": col}
+            for col, sz in list(zip(colors, sizes))[1:anim["niveis"] + 1]]
+
+
+def cell_pattern(pid: str, lay: dict, cell: float, glyphs: dict) -> str:
+    head = f'<pattern id="{pid}" width="{cell:g}" height="{cell:g}" patternUnits="userSpaceOnUse">'
+    if lay["tipo"] == "glifo":
+        return (head + f'<path d="{glyphs[lay["glifo"]]}" transform="scale({cell:g})" '
+                f'fill="{lay["cor"]}"/></pattern>')
+    side = cell * lay["tamanho"]
+    if lay.get("forma") == "quadrado":
+        o = (cell - side) / 2
+        return (head + f'<rect x="{o:.2f}" y="{o:.2f}" width="{side:.2f}" height="{side:.2f}" '
+                f'fill="{lay["cor"]}"/></pattern>')
+    return head + f'<circle cx="{cell / 2:g}" cy="{cell / 2:g}" r="{side / 2:.2f}" fill="{lay["cor"]}"/></pattern>'
+
+
+def dragon_art(anim: dict, x: float, top: float, cell: float, cfg: dict) -> tuple[str, str, str]:
+    """Animal do terminal (tigre ou dragão) em matriz de pontos.
+
+    Cada imagem do JSON tem as camadas empilhadas na vertical (máscaras 1-bit) e, no
+    fim, a silhueta. Cada camada vira pontos de um tamanho e cor (ou um caractere).
+    Na linha do tempo, um quadro aparece por cima do anterior com fade linear numa
+    fração do passo ('fade'); o navegador interpola na taxa da tela, sem JavaScript.
+    Devolve (css, defs, desenho)."""
+    layers = anim_layers(anim, cfg)
+    nl = len(layers)
+    cols, rows = anim["colunas"], anim["linhas"]
     w, h = cols * cell, rows * cell
     seq = list(anim["sequencia"]) + [anim["sequencia"][0]]   # repete o 1º no topo: loop sem corte
     n = len(seq)
     step = 1 / anim["fps"]
     total = (n - 1) * step
+    f = float(anim.get("fade", 1.0))
 
-    defs = []
-    for k, (col, sz) in enumerate(zip(colors, sizes)):
-        if sz <= 0:
-            continue
-        side = cell * sz
-        o = (cell - side) / 2
-        defs.append(f'<pattern id="d{k}" width="{cell:g}" height="{cell:g}" patternUnits="userSpaceOnUse">'
-                    f'<rect x="{o:.2f}" y="{o:.2f}" width="{side:.2f}" height="{side:.2f}" fill="{col}"/></pattern>')
-    grid = sizes[0] > 0          # grade de pontinhos no fundo (desligada: fundo limpo)
-    if grid:
-        defs.append(f'<radialGradient id="dvg" cx="0.5" cy="0.5" r="0.62"><stop offset="0.55" stop-color="#fff"/>'
-                    f'<stop offset="1" stop-color="#000"/></radialGradient>'
-                    f'<mask id="dv"><rect width="{w:g}" height="{h:g}" fill="url(#dvg)"/></mask>')
+    defs = [cell_pattern(f"d{k + 1}", lay, cell, anim.get("glifos", {})) for k, lay in enumerate(layers)]
     sil = anim.get("camada_silhueta", False)
-    bands = nlv + (1 if sil else 0)
-    used = sorted(set(seq))
-    for i in used:
+    bands = nl + (1 if sil else 0)
+    for i in sorted(set(seq)):
         defs.append(f'<image id="di{i}" class="px" width="{w:g}" height="{h * bands:g}" '
                     f'preserveAspectRatio="none" href="data:image/png;base64,{anim["imagens"][i]}"/>')
         if sil:
-            defs.append(f'<mask id="dm{i}_s"><use href="#di{i}" y="{-h * nlv:g}"/></mask>')
+            defs.append(f'<mask id="dm{i}_s"><use href="#di{i}" y="{-h * nl:g}"/></mask>')
             rects = [f'<rect width="{w:g}" height="{h:g}" fill="{BG}" mask="url(#dm{i}_s)"/>']
         else:
             rects = [f'<rect width="{w:g}" height="{h:g}" fill="{BG}"/>']
-        if grid:
-            rects.append(f'<rect width="{w:g}" height="{h:g}" fill="url(#d0)" mask="url(#dv)"/>')
-        for lv in range(1, nlv + 1):
-            defs.append(f'<mask id="dm{i}_{lv}"><use href="#di{i}" y="{-h * (lv - 1):g}"/></mask>')
-            rects.append(f'<rect width="{w:g}" height="{h:g}" fill="url(#d{lv})" mask="url(#dm{i}_{lv})"/>')
+        for k in range(nl):
+            defs.append(f'<mask id="dm{i}_{k + 1}"><use href="#di{i}" y="{-h * k:g}"/></mask>')
+            rects.append(f'<rect width="{w:g}" height="{h:g}" fill="url(#d{k + 1})" mask="url(#dm{i}_{k + 1})"/>')
         defs.append(f'<g id="dq{i}">{"".join(rects)}</g>')
 
-    # linha do tempo: o passo j entra com fade em [j-1, j], fica inteiro até j+1 e some
-    # (já coberto pelo passo seguinte). Um só @keyframes + atraso negativo por passo.
-    a, b = 100 * step / total, 200 * step / total
+    # linha do tempo: o passo j começa a entrar em (j - f) passos, fica inteiro de j até
+    # j + 1 (quando o seguinte já está inteiro por cima) e some. Um só @keyframes com
+    # atraso negativo por passo; o 1º e os 2 últimos têm o seu, para o loop não ter corte.
+    a, b = 100 * f * step / total, 100 * (1 + f) * step / total
     css = [f"@keyframes kf{{0%{{opacity:0}}{a:.4f}%,{b:.4f}%{{opacity:1}}{b + 0.01:.4f}%,100%{{opacity:0}}}}",
-           f"@keyframes k0{{0%,{a:.4f}%{{opacity:1}}{a + 0.01:.4f}%,100%{{opacity:0}}}}",
-           f"@keyframes kz{{0%,{100 - 2 * a:.4f}%{{opacity:0}}{100 - a:.4f}%,100%{{opacity:1}}}}",
+           f"@keyframes k0{{0%,{100 * step / total:.4f}%{{opacity:1}}{100 * step / total + 0.01:.4f}%,100%{{opacity:0}}}}",
+           f"@keyframes kz{{0%,{100 * (n - 2 - f) * step / total:.4f}%{{opacity:0}}"
+           f"{100 * (n - 2) * step / total:.4f}%,100%{{opacity:1}}}}",
            f"@keyframes ky{{0%,{100 - a:.4f}%{{opacity:0}}100%{{opacity:1}}}}",
-           f".q{{opacity:0;animation:kf {total:.2f}s linear infinite;}}",
+           f".q{{opacity:0;animation:kf {total:.3f}s linear infinite;}}",
            f".q0{{animation-name:k0;}}.qz{{animation-name:kz;}}.qy{{animation-name:ky;}}"]
     uses = []
     for j, i in enumerate(seq):
@@ -228,7 +262,7 @@ def dragon_art(anim: dict, x: float, top: float, cell: float, cfg: dict) -> tupl
         elif j == n - 2:
             cls, style = "q qz", ""
         else:
-            cls, style = "q", f' style="animation-delay:{(j - 1) * step - total:.2f}s"'
+            cls, style = "q", f' style="animation-delay:{(j - f) * step - total:.3f}s"'
         uses.append(f'<use href="#dq{i}" class="{cls}"{style}/>')
 
     # quadro parado para quem pede menos movimento no sistema
@@ -236,9 +270,88 @@ def dragon_art(anim: dict, x: float, top: float, cell: float, cfg: dict) -> tupl
     uses.append(f'<use href="#dq{still}" class="still"/>')
     css.append(".still{opacity:0;}@media (prefers-reduced-motion:reduce){.q{animation:none;opacity:0}.still{opacity:1}}")
     css.append(".px{image-rendering:-webkit-optimize-contrast;image-rendering:crisp-edges;image-rendering:pixelated;}")
-    bg_css, bg_defs, bg_body = pixel_field(cols, rows, cell, cfg) if sil else ("", "", "")
+    fundo = anim.get("fundo", {})
+    if not sil:
+        bg_css, bg_defs, bg_body = "", "", ""
+    elif fundo.get("tipo") == "pontos":
+        bg_css, bg_defs, bg_body = dot_field(cols, rows, cell, cfg, fundo)
+    else:
+        bg_css, bg_defs, bg_body = pixel_field(cols, rows, cell, cfg)
     body = f'<g transform="translate({x:.1f} {top:.1f})">{bg_body}{"".join(uses)}</g>'
     return "".join(css) + bg_css, "".join(defs) + bg_defs, body
+
+
+def dot_field(cols: int, rows: int, cell: float, cfg: dict, fundo: dict) -> tuple[str, str, str]:
+    """Fundo do tigre: dot matrix escuro que se mexe sozinho.
+    - grade de pontinhos bem apagados;
+    - 'nuvens' de pontos cinza que atravessam devagar para a esquerda (o tigre corre
+      para a direita) e vão sumindo aos poucos;
+    - pontos claros soltos que acendem e apagam;
+    - uma linha de chão pontilhada com traços correndo para trás.
+    Tudo some suavemente nas bordas."""
+    import random
+
+    fc = cfg.get("fundo_tigre", {})
+    if not fc.get("ligado", True):
+        return "", "", ""
+    rnd = random.Random(fc.get("semente", 3))
+    w, h = cols * cell, rows * cell
+    grid_col = fc.get("cor_grade", "#272727")
+    cloud_col = fc.get("cor_nuvem", "#7c7c7c")
+    spark_col = fc.get("cor_brilho", "#c4c4c4")
+    ground_col = fc.get("cor_chao", "#c2c2c2")
+    cloud_s = float(fc.get("segundos_nuvem", 28))
+    ground_s = float(fc.get("segundos_chao", 0.42))
+
+    def dot(pid, d, col):
+        return (f'<pattern id="{pid}" width="{cell:g}" height="{cell:g}" patternUnits="userSpaceOnUse">'
+                f'<circle cx="{cell / 2:g}" cy="{cell / 2:g}" r="{cell * d / 2:.2f}" fill="{col}"/></pattern>')
+
+    defs = [dot("tg", 0.18, grid_col), dot("tc", 0.30, cloud_col), dot("tl", 0.32, ground_col),
+            f'<radialGradient id="tvg" cx="0.5" cy="0.55" r="0.70"><stop offset="0.45" stop-color="#fff"/>'
+            f'<stop offset="1" stop-color="#000"/></radialGradient>'
+            f'<mask id="tv"><rect width="{w:g}" height="{h:g}" fill="url(#tvg)"/></mask>']
+    body_static = [f'<rect width="{w:g}" height="{h:g}" fill="url(#tg)"/>']
+    moving = []
+
+    # nuvens: duas cópias do ruído (que se repete na horizontal) deslizando juntas
+    if fundo.get("nuvem"):
+        img = f'href="data:image/png;base64,{fundo["nuvem"]}" height="{h:g}" width="{w:g}" preserveAspectRatio="none"'
+        defs.append(f'<mask id="tcm" maskUnits="userSpaceOnUse" x="0" y="0" width="{w:g}" height="{h:g}"><g>'
+                    f'<animateTransform attributeName="transform" type="translate" from="0 0" to="{-w:g} 0" '
+                    f'dur="{cloud_s:g}s" repeatCount="indefinite"/>'
+                    f'<image {img}/><image x="{w:g}" {img}/></g></mask>')
+        moving.append(f'<rect width="{w:g}" height="{h:g}" fill="url(#tc)" mask="url(#tcm)"/>')
+
+    # pontos que acendem e somem devagar (4 grupos defasados)
+    css = ["@keyframes tw{0%,100%{opacity:0}45%{opacity:.9}60%{opacity:.9}}"]
+    r_ = cell * 0.15
+    for g in range(4):
+        pts = [(rnd.randrange(cols), rnd.randrange(int(rows * 0.82))) for _ in range(24)]
+        d = "".join(f"M{(cx + 0.5) * cell - r_:.1f} {(cy + 0.5) * cell:.1f}a{r_:.2f} {r_:.2f} 0 1 0 {2 * r_:.2f} 0"
+                    f"a{r_:.2f} {r_:.2f} 0 1 0 {-2 * r_:.2f} 0z" for cx, cy in pts)
+        moving.append(f'<path d="{d}" fill="{spark_col}" style="opacity:0;animation:tw {3.6 + g * 0.8:.1f}s '
+                      f'ease-in-out {-g * 1.4:.1f}s infinite"/>')
+
+    # chão: fileira de pontos + traços que correm para a esquerda
+    gy = fundo.get("linha_chao")
+    if gy is not None and 0 <= gy < rows:
+        y0 = gy * cell
+        period = 9 * cell
+        defs.append(f'<linearGradient id="tdg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff"/>'
+                    f'<stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
+                    f'<pattern id="tdash" width="{period:g}" height="{cell:g}" patternUnits="userSpaceOnUse" y="{y0:g}">'
+                    f'<rect width="{4 * cell:g}" height="{cell:g}" fill="url(#tdg)"/>'
+                    f'<animateTransform attributeName="patternTransform" type="translate" from="0 0" '
+                    f'to="{-period:g} 0" dur="{ground_s:g}s" repeatCount="indefinite"/></pattern>'
+                    f'<mask id="tgm" maskUnits="userSpaceOnUse" x="0" y="{y0:g}" width="{w:g}" height="{cell:g}">'
+                    f'<rect y="{y0:g}" width="{w:g}" height="{cell:g}" fill="url(#tdash)"/></mask>')
+        body_static.append(f'<rect y="{y0:g}" width="{w:g}" height="{cell:g}" fill="url(#tc)" opacity="0.8"/>')
+        moving.append(f'<rect y="{y0:g}" width="{w:g}" height="{cell:g}" fill="url(#tl)" mask="url(#tgm)"/>')
+
+    css.append("@media (prefers-reduced-motion:reduce){.tz{display:none}}")
+    return ("".join(css), "".join(defs),
+            f'<g mask="url(#tv)">{"".join(body_static)}<g class="tz">{"".join(moving)}</g></g>')
 
 
 def pixel_field(cols: int, rows: int, cell: float, cfg: dict) -> tuple[str, str, str]:
@@ -450,7 +563,7 @@ text{{font-family:{K.FONT_STACK};}}
 <text x="{px + 20}" y="{p2:.1f}" fill="{FLOW}" font-weight="700">$</text>
 </g>
 {typed}
-<rect x="{text_x:.1f}" y="{p2 - PROMPT_FS * 0.82:.1f}" width="{pcw:.1f}" height="{PROMPT_FS * 1.05:.1f}" fill="{FLOW}">
+<rect x="{text_x:.1f}" y="{p2 - PROMPT_FS * 0.82:.1f}" width="{pcw:.1f}" height="{PROMPT_FS * 1.05:.1f}" fill="{card.get("cor_cursor", FLOW)}">
 {K.animate("x", cursor, total, base=text_x)}
 <animate attributeName="opacity" values="1;0" dur="1s" calcMode="discrete" repeatCount="indefinite"/></rect>
 
@@ -471,7 +584,8 @@ def generate(cfg: dict, data: dict) -> None:
     mask = ASSETS / "ascii-mask.png"
     mask_b64 = base64.b64encode(mask.read_bytes()).decode() if mask.exists() else ""
     anim = None
-    anim_file = ASSETS / "dragon-anim.json"
+    animal = cfg.get("card", {}).get("animal", "tigre")
+    anim_file = ASSETS / ("dragon-anim.json" if animal == "dragao" else "tiger-anim.json")
     if cfg.get("card", {}).get("arte_animada", True) and anim_file.exists():
         anim = json.loads(anim_file.read_text(encoding="utf-8"))
     K.write("terminal-card.svg",
