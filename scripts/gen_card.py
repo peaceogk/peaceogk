@@ -3,8 +3,8 @@ Card estilo terminal (assets/terminal-card.svg):
 arte ASCII à esquerda (com fundo de pontinhos animado) + prompt digitando,
 e o painel de infos à direita.
 
-Conteúdo em perfil.toml. Arte: assets/ascii-anim.json (animação, quadros de texto)
-ou, se arte_animada = false, a arte parada de assets/ascii-art.txt + ascii-colors.txt
+Conteúdo em perfil.toml. Arte: assets/dragon-anim.json (o dragão do GIF original
+convertido em matriz de pixels por scripts/dragon/from_gif.py) ou, se arte_animada = false, a arte parada de assets/ascii-art.txt + ascii-colors.txt
 (+ assets/ascii-mask.png, se existir: contorno exato do desenho).
 Com [card].cores_animadas, tudo que é "cor de destaque" no card (título,
 sublinhado, prompt, cursor e a arte) vira um gradiente animado entre essas cores.
@@ -17,8 +17,8 @@ import json
 import svgkit as K
 from svgkit import ASSETS, BG, PANEL, BORDER, TEXT, MUTED, esc, mix
 
-SWATCHES = ["#484f58", "#ff7b72", "#3fb950", "#d29922",
-            "#58a6ff", "#bc8cff", "#39c5cf", "#f0f6fc"]
+SWATCHES = ["#1a2635", "#1f5585", "#2a78b5", "#3aa8dc",
+            "#5ec8ef", "#86cdee", "#bfe6f7", "#e2f5ff"]      # rampa azul do dragão
 
 W = 1000
 BAR_H = 40
@@ -147,69 +147,208 @@ def art_lines(art, colors, pal, x, top, use_flow: bool) -> str:
 
 
 # ---------------------------------------------------------------------------
-#  Arte ASCII animada (quadros de texto trocando, como um GIF)
+#  Dragão em matriz de pixels (assets/dragon-anim.json, feito por scripts/dragon/)
 # ---------------------------------------------------------------------------
-def anim_size(anim: dict) -> tuple[float, float, int, int]:
-    """Tamanho do caractere para caber na coluna: (largura, altura de linha, colunas, linhas)."""
-    q = anim["quadros"]
-    rows, cols = len(q[0]), len(q[0][0])
-    cw = min(LEFT_W / cols, 8.0)
-    return cw, cw * 2, cols, rows          # célula 1:2, igual ao GIF original
+DRAGON_COLORS = ["#1a2635", "#1f5585", "#2a78b5", "#3aa8dc", "#86cdee", "#e2f5ff"]
+DRAGON_SIZES = [0.0, 0.34, 0.40, 0.56, 0.70, 0.74]      # lado do quadradinho / célula (0 = não desenha)
 
 
-def anim_art(anim: dict, x: float, top: float, bg_opacity: float) -> tuple[str, str]:
-    """Cada quadro é um grupo de linhas de texto; um <animate> mostra um por vez.
-    O fundo (linhas só de 'M') é desenhado uma vez; cada quadro redesenha só as
-    linhas onde o desenho aparece, com um retângulo por trás para cobrir o fundo."""
-    cw, lh, cols, rows = anim_size(anim)
-    fs = cw / K.CHAR
-    bg = anim.get("fundo", "M")
-    frames = anim["quadros"]
-    durs = anim.get("duracoes_ms") or [60] * len(frames)
-    total = sum(durs)
-    starts = [sum(durs[:i]) for i in range(len(durs))]
+def dragon_cell(anim: dict) -> float:
+    """Célula quadrada que faz o dragão ocupar a largura da coluna (como o GIF antes)."""
+    return min(LEFT_W / anim["colunas"], 8.0)
 
-    def row_y(r):
-        return top + (r + 1) * lh - lh * 0.28
 
-    def row_text(r, row):
-        parts, run, run_bg = [], "", None
-        for ch in row + "\0":
-            is_bg = ch == bg
-            if ch == "\0" or (run and is_bg != run_bg):
-                if run:
-                    parts.append(f'<tspan class="e">{esc(run)}</tspan>' if run_bg else esc(run))
-                run = ""
-            if ch != "\0":
-                run += ch
-                run_bg = is_bg
-        return f'<text x="{x:.1f}" y="{row_y(r):.1f}">{"".join(parts)}</text>'
+def dragon_size(anim: dict, cell: float) -> tuple[float, float]:
+    return anim["colunas"] * cell, anim["linhas"] * cell
 
-    static = "".join(f'<text x="{x:.1f}" y="{row_y(r):.1f}"><tspan class="e">{bg * cols}</tspan></text>'
-                     for r in range(rows))
-    groups = []
-    n = len(frames)
-    for i, frame in enumerate(frames):
-        a, b = starts[i] / total, (starts[i] + durs[i]) / total
-        if i == 0:
-            vals, keys, init = "visible;hidden", f"0;{b:.5f}", "visible"
-        elif i == n - 1:
-            vals, keys, init = "hidden;visible", f"0;{a:.5f}", "hidden"
+
+def anim_layers(anim: dict, cfg: dict) -> list[dict]:
+    """Camadas de cada quadro (uma máscara 1-bit por camada), com cor/tamanho/forma.
+
+    Tigre: o JSON traz as camadas (pontos redondos em cinza, caracteres ASCII, chão e poeira);
+    [tigre] em perfil.toml pode trocar cores e tamanhos. Dragão: 5 níveis de quadradinhos
+    azuis, configurados em [dragao]."""
+    if "camadas" in anim:
+        tcfg = cfg.get("tigre", {})
+        cores = tcfg.get("cores_pontos")
+        tams = tcfg.get("tamanhos_pontos")
+        chao = tcfg.get("cores_chao")
+        out, k, g = [], 0, 0
+        for lay in anim["camadas"]:
+            lay = dict(lay)
+            if lay["tipo"] == "ponto" and lay.get("nome"):          # chão, marcas e poeira
+                if chao and g < len(chao):
+                    lay["cor"] = chao[g]
+                g += 1
+            elif lay["tipo"] == "ponto":                              # pelo: da sombra à luz
+                if cores and k < len(cores):
+                    lay["cor"] = cores[k]
+                if tams and k < len(tams):
+                    lay["tamanho"] = tams[k]
+                k += 1
+            elif lay["tipo"] == "glifo":
+                lay["cor"] = tcfg.get("cor_ascii", lay["cor"])
+            lay.setdefault("forma", "circulo")
+            out.append(lay)
+        return out
+    dcfg = cfg.get("dragao", {})
+    colors = dcfg.get("cores", DRAGON_COLORS)
+    sizes = dcfg.get("tamanhos", DRAGON_SIZES)
+    return [{"tipo": "ponto", "forma": "quadrado", "tamanho": sz, "cor": col}
+            for col, sz in list(zip(colors, sizes))[1:anim["niveis"] + 1]]
+
+
+def cell_pattern(pid: str, lay: dict, cell: float, glyphs: dict) -> str:
+    head = f'<pattern id="{pid}" width="{cell:g}" height="{cell:g}" patternUnits="userSpaceOnUse">'
+    if lay["tipo"] == "glifo":
+        return (head + f'<path d="{glyphs[lay["glifo"]]}" transform="scale({cell:g})" '
+                f'fill="{lay["cor"]}"/></pattern>')
+    side = cell * lay["tamanho"]
+    if lay.get("forma") == "quadrado":
+        o = (cell - side) / 2
+        return (head + f'<rect x="{o:.2f}" y="{o:.2f}" width="{side:.2f}" height="{side:.2f}" '
+                f'fill="{lay["cor"]}"/></pattern>')
+    return head + f'<circle cx="{cell / 2:g}" cy="{cell / 2:g}" r="{side / 2:.2f}" fill="{lay["cor"]}"/></pattern>'
+
+
+def dragon_art(anim: dict, x: float, top: float, cell: float, cfg: dict) -> tuple[str, str, str]:
+    """Animal do terminal (tigre ou dragão) em matriz de pontos.
+
+    Cada imagem do JSON tem as camadas empilhadas na vertical (máscaras 1-bit) e, no
+    fim, a silhueta. Cada camada vira pontos de um tamanho e cor (ou um caractere).
+    Na linha do tempo, um quadro aparece por cima do anterior com fade linear numa
+    fração do passo ('fade'); o navegador interpola na taxa da tela, sem JavaScript.
+    Devolve (css, defs, desenho)."""
+    layers = anim_layers(anim, cfg)
+    bg = cfg.get("card", {}).get("cor_fundo", BG)
+    nl = len(layers)
+    cols, rows = anim["colunas"], anim["linhas"]
+    w, h = cols * cell, rows * cell
+    seq = list(anim["sequencia"]) + [anim["sequencia"][0]]   # repete o 1º no topo: loop sem corte
+    n = len(seq)
+    step = 1 / anim["fps"]
+    total = (n - 1) * step
+    f = float(anim.get("fade", 1.0))
+
+    defs = [cell_pattern(f"d{k + 1}", lay, cell, anim.get("glifos", {})) for k, lay in enumerate(layers)]
+    sil = anim.get("camada_silhueta", False)
+    bands = nl + (1 if sil else 0)
+    for i in sorted(set(seq)):
+        defs.append(f'<image id="di{i}" class="px" width="{w:g}" height="{h * bands:g}" '
+                    f'preserveAspectRatio="none" href="data:image/png;base64,{anim["imagens"][i]}"/>')
+        if sil:
+            defs.append(f'<mask id="dm{i}_s"><use href="#di{i}" y="{-h * nl:g}"/></mask>')
+            rects = [f'<rect width="{w:g}" height="{h:g}" fill="{bg}" mask="url(#dm{i}_s)"/>']
         else:
-            vals, keys, init = "hidden;visible;hidden", f"0;{a:.5f};{b:.5f}", "hidden"
-        lines = []
-        for r, row in enumerate(frame):
-            if set(row) <= {bg}:
-                continue
-            lines.append(f'<rect x="{x:.1f}" y="{top + r * lh:.1f}" width="{cols * cw:.1f}" height="{lh:.2f}"/>'
-                         + row_text(r, row))
-        groups.append(f'<g visibility="{init}"><animate attributeName="visibility" values="{vals}" '
-                      f'keyTimes="{keys}" dur="{total}ms" calcMode="discrete" repeatCount="indefinite"/>'
-                      f'{"".join(lines)}</g>')
-    css = (f".anim text{{font-size:{fs:.2f}px;white-space:pre;fill:{FLOW};}}"
-           f".anim .e{{fill-opacity:{bg_opacity};font-weight:700;}}"
-           f".anim rect{{fill:{BG};}}")
-    return css, f'<g class="anim">{static}{"".join(groups)}</g>'
+            rects = [f'<rect width="{w:g}" height="{h:g}" fill="{bg}"/>']
+        for k in range(nl):
+            defs.append(f'<mask id="dm{i}_{k + 1}"><use href="#di{i}" y="{-h * k:g}"/></mask>')
+            rects.append(f'<rect width="{w:g}" height="{h:g}" fill="url(#d{k + 1})" mask="url(#dm{i}_{k + 1})"/>')
+        defs.append(f'<g id="dq{i}">{"".join(rects)}</g>')
+
+    # linha do tempo: o passo j começa a entrar em (j - f) passos, fica inteiro de j até
+    # j + 1 (quando o seguinte já está inteiro por cima) e some. Um só @keyframes com
+    # atraso negativo por passo; o 1º e os 2 últimos têm o seu, para o loop não ter corte.
+    a, b = 100 * f * step / total, 100 * (1 + f) * step / total
+    css = [f"@keyframes kf{{0%{{opacity:0}}{a:.4f}%,{b:.4f}%{{opacity:1}}{b + 0.01:.4f}%,100%{{opacity:0}}}}",
+           f"@keyframes k0{{0%,{100 * step / total:.4f}%{{opacity:1}}{100 * step / total + 0.01:.4f}%,100%{{opacity:0}}}}",
+           f"@keyframes kz{{0%,{100 * (n - 2 - f) * step / total:.4f}%{{opacity:0}}"
+           f"{100 * (n - 2) * step / total:.4f}%,100%{{opacity:1}}}}",
+           f"@keyframes ky{{0%,{100 - a:.4f}%{{opacity:0}}100%{{opacity:1}}}}",
+           f".q{{opacity:0;animation:kf {total:.3f}s linear infinite;}}",
+           f".q0{{animation-name:k0;}}.qz{{animation-name:kz;}}.qy{{animation-name:ky;}}"]
+    uses = []
+    for j, i in enumerate(seq):
+        if j == 0:
+            cls, style = "q q0", ""
+        elif j == n - 1:
+            cls, style = "q qy", ""
+        elif j == n - 2:
+            cls, style = "q qz", ""
+        else:
+            cls, style = "q", f' style="animation-delay:{(j - f) * step - total:.3f}s"'
+        uses.append(f'<use href="#dq{i}" class="{cls}"{style}/>')
+
+    # quadro parado para quem pede menos movimento no sistema
+    still = seq[anim.get("quadro_parado", 0)]
+    uses.append(f'<use href="#dq{still}" class="still"/>')
+    css.append(".still{opacity:0;}@media (prefers-reduced-motion:reduce){.q{animation:none;opacity:0}.still{opacity:1}}")
+    css.append(".px{image-rendering:-webkit-optimize-contrast;image-rendering:crisp-edges;image-rendering:pixelated;}")
+    fundo = anim.get("fundo", {})
+    if not sil or fundo.get("tipo") == "nenhum":          # tigre: fundo todo preto
+        bg_css, bg_defs, bg_body = "", "", ""
+    else:
+        bg_css, bg_defs, bg_body = pixel_field(cols, rows, cell, cfg)
+    body = f'<g transform="translate({x:.1f} {top:.1f})">{bg_body}{"".join(uses)}</g>'
+    return "".join(css) + bg_css, "".join(defs) + bg_defs, body
+
+
+def pixel_field(cols: int, rows: int, cell: float, cfg: dict) -> tuple[str, str, str]:
+    """Fundo do dragão feito dos mesmos pixels quadrados, só que apagado e em movimento:
+    grade escura, colunas de 'chuva' que descem e se apagam aos poucos (o antigo fundo
+    Matrix, sem letras) e pixels que acendem e apagam devagar. Some nas bordas."""
+    import random
+
+    fcfg = cfg.get("fundo_dragao", {})
+    if not fcfg.get("ligado", True):
+        return "", "", ""
+    rnd = random.Random(fcfg.get("semente", 7))      # fixo: o SVG não muda a cada dia
+    grid_col = fcfg.get("cor_grade", "#172a3d")
+    rain_col = fcfg.get("cor_chuva", "#2a6fa8")
+    head_col = fcfg.get("cor_cabeca", "#3aa8dc")
+    n_cols = int(fcfg.get("colunas_chuva", 36))
+    w, h = cols * cell, rows * cell
+
+    def pat(pid, size, col):
+        side = cell * size
+        o = (cell - side) / 2
+        return (f'<pattern id="{pid}" width="{cell:g}" height="{cell:g}" patternUnits="userSpaceOnUse">'
+                f'<rect x="{o:.2f}" y="{o:.2f}" width="{side:.2f}" height="{side:.2f}" fill="{col}"/></pattern>')
+
+    defs = [pat("fg", 0.20, grid_col), pat("fr", 0.30, rain_col), pat("fh", 0.34, head_col),
+            '<linearGradient id="frg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/>'
+            '<stop offset="0.7" stop-color="#fff" stop-opacity="0.45"/><stop offset="0.94" stop-color="#fff" stop-opacity="0.9"/>'
+            '<stop offset="1" stop-color="#fff" stop-opacity="1"/></linearGradient>',
+            '<linearGradient id="fhg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/>'
+            '<stop offset="1" stop-color="#fff" stop-opacity="1"/></linearGradient>',
+            f'<radialGradient id="fvg" cx="0.5" cy="0.5" r="0.66"><stop offset="0.5" stop-color="#fff"/>'
+            f'<stop offset="1" stop-color="#000"/></radialGradient>'
+            f'<mask id="fv"><rect width="{w:g}" height="{h:g}" fill="url(#fvg)"/></mask>']
+    body = [f'<rect width="{w:g}" height="{h:g}" fill="url(#fg)"/>']
+
+    # chuva: cada coluna tem um rastro (gradiente) que desce sobre pixels fixos na grade
+    for k, c in enumerate(sorted(rnd.sample(range(cols), min(n_cols, cols)))):
+        length = rnd.randint(8, 22) * cell
+        dur = rnd.uniform(3.6, 8.0)
+        run = rnd.uniform(0.6, 0.9)                 # parte do ciclo descendo; o resto é pausa
+        begin = -rnd.uniform(0, dur)
+        x0 = c * cell
+        hl = 2.2 * cell                                # "cabeça" mais clara na ponta do rastro
+
+        def anim(top0, top1):
+            return (f'<animate attributeName="y" values="{top0:.1f};{top1:.1f};{top1:.1f}" keyTimes="0;{run:.3f};1" '
+                    f'dur="{dur:.2f}s" begin="{begin:.2f}s" repeatCount="indefinite"/>')
+        defs.append(f'<mask id="fm{k}" maskUnits="userSpaceOnUse" x="{x0:.1f}" y="0" width="{cell:.1f}" height="{h:.1f}">'
+                    f'<rect x="{x0:.1f}" y="{-length:.1f}" width="{cell:.1f}" height="{length:.1f}" fill="url(#frg)">'
+                    f'{anim(-length, h)}</rect></mask>'
+                    f'<mask id="fn{k}" maskUnits="userSpaceOnUse" x="{x0:.1f}" y="0" width="{cell:.1f}" height="{h:.1f}">'
+                    f'<rect x="{x0:.1f}" y="{-hl:.1f}" width="{cell:.1f}" height="{hl:.1f}" fill="url(#fhg)">'
+                    f'{anim(-hl, h + length - hl)}</rect></mask>')
+        body.append(f'<rect x="{x0:.1f}" width="{cell:.1f}" height="{h:.1f}" fill="url(#fr)" mask="url(#fm{k})"/>'
+                    f'<rect x="{x0:.1f}" width="{cell:.1f}" height="{h:.1f}" fill="url(#fh)" mask="url(#fn{k})" opacity="0.7"/>')
+
+    # brilho ambiente: pixels soltos que acendem e apagam devagar, em 4 grupos defasados
+    css = ["@keyframes fw{0%,100%{opacity:0}50%{opacity:1}}"]
+    side = cell * 0.30
+    o = (cell - side) / 2
+    for g in range(4):
+        cells = [(rnd.randrange(cols), rnd.randrange(rows)) for _ in range(22)]
+        d = "".join(f"M{cx * cell + o:.1f} {cy * cell + o:.1f}h{side:.2f}v{side:.2f}h{-side:.2f}z" for cx, cy in cells)
+        dur = 3.2 + g * 0.9
+        body.append(f'<path d="{d}" fill="{rain_col}" class="fw" style="animation:fw {dur:.1f}s ease-in-out {-g * 1.3:.1f}s infinite"/>')
+    css.append(".fw{opacity:0}@media (prefers-reduced-motion:reduce){.fz{display:none}}")
+    grid, moving = body[0], "".join(body[1:])
+    return "".join(css), "".join(defs), f'<g mask="url(#fv)">{grid}<g class="fz">{moving}</g></g>'
 
 
 # ---------------------------------------------------------------------------
@@ -221,6 +360,11 @@ def build(cfg: dict, data: dict, art: list[str], colors: list[str], mask_b64: st
     host = cfg.get("host", "github")
     accent = cfg.get("cor_destaque", "#7fd1c7")
     card = cfg.get("card", {})
+    bg = card.get("cor_fundo", BG)
+    panel = card.get("cor_barra", PANEL)
+    border = card.get("cor_borda", BORDER)
+    text_c = card.get("cor_texto", TEXT)
+    muted = card.get("cor_texto2", MUTED)
     phrases = card.get("frases") or ["hello, world"]
     info = [list(row) for row in card.get("info", [])]
     anim_colors = card.get("cores_animadas") or []
@@ -257,13 +401,12 @@ def build(cfg: dict, data: dict, art: list[str], colors: list[str], mask_b64: st
         y += LH
     pal_y = y + 4
     swatches = "".join(f'<rect x="{RIGHT_X + i * 30}" y="{pal_y:.1f}" width="22" height="22" '
-                       f'rx="4" fill="{c}"/>' for i, c in enumerate(SWATCHES))
+                       f'rx="4" fill="{c}"/>' for i, c in enumerate(card.get("paleta", SWATCHES)))
     right_bottom = pal_y + 22
 
     # ----- coluna esquerda: arte + prompt -----
     if anim:
-        acw, alh, cols, nrows = anim_size(anim)
-        art_w, art_h = cols * acw, nrows * alh
+        art_w, art_h = dragon_size(anim, dragon_cell(anim))
     else:
         acw = ART_FS * K.CHAR
         cols = max((len(line) for line in art), default=1)
@@ -306,12 +449,12 @@ def build(cfg: dict, data: dict, art: list[str], colors: list[str], mask_b64: st
                     f'<image {box} preserveAspectRatio="none" href="data:image/png;base64,{mask_b64}"/></mask>')
         art_attr = ' mask="url(#sil)"'
         glow = card.get("brilho_silhueta", 0.16)
-        hider = (f'<g mask="url(#sil)"><rect {box} fill="{BG}"/>'
+        hider = (f'<g mask="url(#sil)"><rect {box} fill="{bg}"/>'
                  f'<rect {box} fill="{FLOW}" opacity="{glow}"/></g>')
 
-    anim_css = ""
+    anim_css, dragon_defs = "", ""
     if anim:
-        anim_css, art_body = anim_art(anim, art_x, art_top, card.get("opacidade_fundo_ascii", 0.24))
+        anim_css, dragon_defs, art_body = dragon_art(anim, art_x, art_top, dragon_cell(anim), cfg)
     else:
         art_body = f'<g class="art"{art_attr}>{art_lines(art, colors, pal, art_x, art_top, use_flow)}</g>'
 
@@ -321,9 +464,9 @@ def build(cfg: dict, data: dict, art: list[str], colors: list[str], mask_b64: st
 <defs>
 <style>{K.font_faces()}
 text{{font-family:{K.FONT_STACK};}}
-.t{{font-size:{FS}px;}} .k{{fill:{TEXT};font-weight:700;}} .m,.v{{fill:{MUTED};}}
+.t{{font-size:{FS}px;}} .k{{fill:{text_c};font-weight:700;}} .m,.v{{fill:{muted};}}
 .art text{{font-size:{ART_FS}px;white-space:pre;}} .b{{font-weight:700;}}
-.p{{font-size:{PROMPT_FS}px;}} .typed{{font-size:{PROMPT_FS}px;fill:{TEXT};}}
+.p{{font-size:{PROMPT_FS}px;}} .typed{{font-size:{PROMPT_FS}px;fill:{text_c};}}
 @keyframes tw{{0%,100%{{opacity:1}}50%{{opacity:.2}}}}
 .tw0{{animation:tw 3.2s ease-in-out infinite;}}
 .tw1{{animation:tw 3.2s ease-in-out -1.1s infinite;}}
@@ -334,14 +477,15 @@ text{{font-family:{K.FONT_STACK};}}
 <clipPath id="win"><rect x="1" y="1" width="{W - 2}" height="{height - 2}" rx="12"/></clipPath>
 {bg_defs}
 {art_mask}
+{dragon_defs}
 {clips}
 </defs>
 <g clip-path="url(#win)">
-<rect width="{W}" height="{height}" fill="{BG}"/>
-<rect width="{W}" height="{BAR_H}" fill="{PANEL}"/>
-<line x1="0" y1="{BAR_H}" x2="{W}" y2="{BAR_H}" stroke="{BORDER}"/>
+<rect width="{W}" height="{height}" fill="{bg}"/>
+<rect width="{W}" height="{BAR_H}" fill="{panel}"/>
+<line x1="0" y1="{BAR_H}" x2="{W}" y2="{BAR_H}" stroke="{border}"/>
 <circle cx="24" cy="{BAR_H / 2}" r="6" fill="#ff5f57"/><circle cx="44" cy="{BAR_H / 2}" r="6" fill="#febc2e"/><circle cx="64" cy="{BAR_H / 2}" r="6" fill="#28c840"/>
-<text x="{W / 2}" y="{BAR_H / 2 + 4.5}" text-anchor="middle" style="font-size:13px;fill:{MUTED}">{esc(title)}: ~</text>
+<text x="{W / 2}" y="{BAR_H / 2 + 4.5}" text-anchor="middle" style="font-size:13px;fill:{muted}">{esc(title)}: ~</text>
 
 {bg_body}
 {hider}
@@ -353,16 +497,16 @@ text{{font-family:{K.FONT_STACK};}}
 <text x="{px + 20}" y="{p2:.1f}" fill="{FLOW}" font-weight="700">$</text>
 </g>
 {typed}
-<rect x="{text_x:.1f}" y="{p2 - PROMPT_FS * 0.82:.1f}" width="{pcw:.1f}" height="{PROMPT_FS * 1.05:.1f}" fill="{FLOW}">
+<rect x="{text_x:.1f}" y="{p2 - PROMPT_FS * 0.82:.1f}" width="{pcw:.1f}" height="{PROMPT_FS * 1.05:.1f}" fill="{card.get("cor_cursor", FLOW)}">
 {K.animate("x", cursor, total, base=text_x)}
 <animate attributeName="opacity" values="1;0" dur="1s" calcMode="discrete" repeatCount="indefinite"/></rect>
 
-<text x="{RIGHT_X}" y="{title_y:.1f}" style="font-size:{TITLE_FS}px;font-weight:700"><tspan fill="{FLOW}">{esc(user)}</tspan><tspan fill="{TEXT}">@</tspan><tspan fill="{FLOW}">{esc(host)}</tspan></text>
+<text x="{RIGHT_X}" y="{title_y:.1f}" style="font-size:{TITLE_FS}px;font-weight:700"><tspan fill="{FLOW}">{esc(user)}</tspan><tspan fill="{text_c}">@</tspan><tspan fill="{FLOW}">{esc(host)}</tspan></text>
 <line x1="{RIGHT_X}" y1="{title_y + 12:.1f}" x2="{RIGHT_X + title_w:.1f}" y2="{title_y + 12:.1f}" stroke="{FLOW}" stroke-width="2" stroke-linecap="round"/>
 {"".join(rows)}
 {swatches}
 </g>
-<rect x="1" y="1" width="{W - 2}" height="{height - 2}" rx="12" fill="none" stroke="{BORDER}" stroke-width="1.5"/>
+<rect x="1" y="1" width="{W - 2}" height="{height - 2}" rx="12" fill="none" stroke="{border}" stroke-width="1.5"/>
 </svg>
 """
 
@@ -374,7 +518,8 @@ def generate(cfg: dict, data: dict) -> None:
     mask = ASSETS / "ascii-mask.png"
     mask_b64 = base64.b64encode(mask.read_bytes()).decode() if mask.exists() else ""
     anim = None
-    anim_file = ASSETS / "ascii-anim.json"
+    animal = cfg.get("card", {}).get("animal", "tigre")
+    anim_file = ASSETS / ("dragon-anim.json" if animal == "dragao" else "tiger-anim.json")
     if cfg.get("card", {}).get("arte_animada", True) and anim_file.exists():
         anim = json.loads(anim_file.read_text(encoding="utf-8"))
     K.write("terminal-card.svg",

@@ -11,7 +11,8 @@ on:
       - assets/ascii-art.txt
       - assets/ascii-colors.txt
       - assets/ascii-mask.png
-      - assets/ascii-anim.json
+      - assets/dragon-anim.json
+      - assets/tiger-anim.json
       - scripts/**
       - .github/workflows/update-profile.yml
 
